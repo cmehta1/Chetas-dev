@@ -551,7 +551,7 @@ export default class Level2Scene extends Phaser.Scene {
 
         if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
-        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time);
+        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time, this.player.body.velocity.y);
         updateCameraLead(this, k);
 
         // Star animation

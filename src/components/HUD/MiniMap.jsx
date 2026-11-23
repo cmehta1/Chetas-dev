@@ -10,7 +10,7 @@ const ZONE_NODES = [
     { label: 'Midway', icon: '💼', level: 4 },
     { label: 'Cerner', icon: '💼', level: 4 },
     { label: 'Oracle', icon: '🔴', level: 4 },
-    { label: 'Hobbies', icon: '🎯', level: 5 },
+    { label: 'Hobbies', icon: '🎯', level: 5, bonus: true },
 ];
 
 // Flight is a cutscene — redirect to SUNY
@@ -34,7 +34,7 @@ export default function MiniMap() {
                 {ZONE_NODES.map((node, i) => (
                     <div key={i} className="minimap-node">
                         {LEVEL_STARTS.includes(i) && (
-                            <span className="minimap-level-tag">L{node.level}</span>
+                            <span className="minimap-level-tag">{node.bonus ? '★ Bonus' : `L${node.level}`}</span>
                         )}
                         <div
                             className={`minimap-dot ${

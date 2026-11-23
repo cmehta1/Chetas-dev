@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT, CANVAS_SCALE } from '../config/constants';
 import { getLevelConfig } from '../config/levelConfig';
+import { queueLevelArt, queueCharacterSheets, releaseOutgrownCharacters } from '../utils/renderedArt';
+import { ZONES } from '../config/constants';
 
 export default class LevelTransitionScene extends Phaser.Scene {
     constructor() {
@@ -27,7 +29,7 @@ export default class LevelTransitionScene extends Phaser.Scene {
         this.cameras.main.setBackgroundColor('#000000');
 
         // Level number
-        const levelText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 60, `LEVEL ${level.id}`, {
+        const levelText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 60, level.bonus ? '★ BONUS LEVEL' : `LEVEL ${level.id}`, {
             fontFamily: 'Poppins, sans-serif',
             fontSize: '18px',
             color: '#FFD700',
@@ -67,14 +69,26 @@ export default class LevelTransitionScene extends Phaser.Scene {
             duration: 600, ease: 'Cubic.easeOut', delay: 600,
         });
 
-        // Transition to level scene after delay
-        this.time.delayedCall(2500, () => {
+        // Load the level's 3D art (and the character for this stage and the next) while the
+        // title card shows. Go on after 2.5 s, or once loading finishes if that takes longer
+        // (giving up after 10 s; anything missing falls back to the built-in drawings).
+        const sceneName = this.getSceneName();
+        let loaded = false, shown = false, left = false;
+        const go = () => {
+            if (left || !shown || !loaded) return;
+            left = true;
             this.cameras.main.fadeOut(500, 0, 0, 0);
-            this.cameras.main.once('camerafadeoutcomplete', () => {
-                const sceneName = this.getSceneName();
-                this.scene.start(sceneName, this.getState());
-            });
-        });
+            this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start(sceneName, this.getState()));
+        };
+        const stages = new Set([this.playerStage, ...level.zoneIds.map(id => ZONES[id]?.playerStage).filter(Boolean)]);
+        releaseOutgrownCharacters(this, Math.min(...stages));
+        const queued = queueLevelArt(this, sceneName) + queueCharacterSheets(this, [...stages]);
+        if (queued) {
+            this.load.once('complete', () => { loaded = true; go(); });
+            this.load.start();
+            this.time.delayedCall(10000, () => { loaded = true; go(); });
+        } else loaded = true;
+        this.time.delayedCall(2500, () => { shown = true; go(); });
     }
 
     getSceneName() {

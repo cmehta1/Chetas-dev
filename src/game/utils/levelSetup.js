@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import EventBus from '../EventBus';
-import { GAME_WIDTH, getCameraMargin } from '../config/constants';
+import { GAME_WIDTH, ZONES, getCameraMargin } from '../config/constants';
 import { bakeStaticGraphics } from './bakeGraphics';
+import { applyRenderedArt, manifestEntries, releaseLevelArt } from './renderedArt';
 
 /* Shared performance plumbing for the level scenes. */
 
@@ -66,11 +67,41 @@ export function fitCameraViewport(scene) {
     scene.events.once('shutdown', () => scene.scale.off(Phaser.Scale.Events.RESIZE, apply));
 }
 
+/**
+ * Each zone's distant layers (mountains, hills, skyline, far trees) fade in as the camera
+ * approaches that zone and out as it leaves, cross-fading with the next zone's.
+ */
+function crossFadeZoneLayers(scene) {
+    const FADE = 500;
+    const layers = scene.children.list
+        .filter(o => o.zoneId !== undefined && o.scrollFactorX < 1)
+        .map(o => ({ o, base: o.alpha, zone: ZONES[o.zoneId] }));
+    if (!layers.length) return;
+    const update = () => {
+        const x = scene.cameras.main.midPoint.x;
+        for (const l of layers) {
+            const inside = Math.min(x - l.zone.startX, l.zone.endX - x);   // > 0 inside the zone
+            const t = Phaser.Math.Clamp(0.5 + inside / FADE, 0, 1);
+            const w = t * t * (3 - 2 * t);
+            l.o.setAlpha(l.base * w);
+            l.o.setVisible(w > 0.004);
+        }
+    };
+    update();
+    scene.events.on('preupdate', update);
+    scene.events.once('shutdown', () => scene.events.off('preupdate', update));
+}
+
 /** Call at the end of a level's create(): crop the camera, then bake the static scenery. */
 export function finishLevelSetup(scene) {
     scene.lastHud = null;
     fitCameraViewport(scene);
-    bakeStaticGraphics(scene);
+    if (window.__studioMode) return;   // the art studio renders the original Graphics itself
+    applyRenderedArt(scene, manifestEntries(scene));   // 3D-rendered scenery, where available
+    // Images are destroyed with the scene first (display list shuts down before this runs).
+    scene.events.once('shutdown', () => releaseLevelArt(scene));
+    bakeStaticGraphics(scene);                          // everything else is baked from its drawing
+    crossFadeZoneLayers(scene);
 }
 
 /**

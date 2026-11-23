@@ -1,11 +1,32 @@
 import { bakeContainerGraphics } from './bakeGraphics';
+import { characterSheet } from './renderedArt';
 
 /**
  * Improved character with multi-joint limbs (knee/elbow bends),
  * belt detail, better shoes, and natural walk animation.
  * Stage progression 1-6 with growing scale preserved.
  */
+/* The character is a pre-rendered 3D model (sprite sheets made by scripts/render-art.mjs) when
+   its sheet is loaded, and the drawn 2D figure below otherwise. Both fill the same box:
+   local y -67 (top of the head) to 81 (soles), so the scenes treat them alike. */
+const FIGURE_HEIGHT = 148, SOLE_Y = 81;
+
+function createCharacter3D(scene, sheet) {
+    const c = scene.add.container(0, 0);
+    c.add(scene.add.ellipse(0, 78, 50, 14, 0x000000, 0.2));
+    const sprite = scene.add.sprite(0, SOLE_Y, sheet.key, 'idle0')
+        .setOrigin(0.5, 1 - sheet.footPad / sheet.frameH)
+        .setScale(FIGURE_HEIGHT / sheet.charPx);
+    c.add(sprite);
+    c.is3D = true;
+    c.sprite = sprite;
+    c.shadow = c.list[0];
+    return c;
+}
+
 export function createCharacter(scene, stage) {
+    const sheet = characterSheet(scene, stage);
+    if (sheet) return createCharacter3D(scene, sheet);
     const c = scene.add.container(0, 0);
 
     const SKIN = 0xC68642;
@@ -185,6 +206,13 @@ export function createCharacter(scene, stage) {
         head.fillEllipse(-19, -19, 16, 14);
     }
 
+    // Sheen on the hair, where the light catches it
+    head.fillStyle(0x5A5F73, 0.55);
+    head.fillEllipse(-9, -22, 14, 4);
+    head.fillEllipse(-1, -24, 10, 3);
+    head.fillStyle(0x8A90A8, 0.35);
+    head.fillEllipse(-10, -23, 6, 2);
+
     // ── EARS ──
     head.fillStyle(SKIN); head.fillEllipse(-headR + 1, 1, 9, 12);
     head.fillEllipse(headR - 1, 1, 9, 12);
@@ -199,6 +227,9 @@ export function createCharacter(scene, stage) {
     head.fillStyle(0x3E2723);
     head.fillCircle(-eyeSpacing + 1, eyeY, 4.5);
     head.fillCircle(eyeSpacing + 1, eyeY, 4.5);
+    head.fillStyle(0x8D5A3B);            // warm iris ring
+    head.fillCircle(-eyeSpacing + 1, eyeY + 0.6, 3.4);
+    head.fillCircle(eyeSpacing + 1, eyeY + 0.6, 3.4);
     head.fillStyle(BLACK);
     head.fillCircle(-eyeSpacing + 1, eyeY, 2.5);
     head.fillCircle(eyeSpacing + 1, eyeY, 2.5);
@@ -299,7 +330,19 @@ export function createCharacter(scene, stage) {
  * Multi-joint walk animation — realistic gait with stride phases,
  * knee drive, arm pump, torso twist, and vertical bounce.
  */
-export function animateWalk(container, walkTimer, isMoving, isGrounded, time) {
+/** Frame for the 3D character: run cycle, jump (rising / top / falling), or breathing idle. */
+function animate3D(c, walkTimer, isMoving, isGrounded, time, vy) {
+    let frame;
+    if (!isGrounded && vy !== undefined) frame = vy < -200 ? 'jump0' : vy < 180 ? 'jump1' : 'jump2';
+    else if (isMoving) frame = `run${Math.floor((((walkTimer / (Math.PI * 2)) % 1) + 1) % 1 * 12) % 12}`;
+    else frame = `idle${Math.floor((time || 0) / 140) % 8}`;
+    if (c.sprite.frame.name !== frame) c.sprite.setFrame(frame);
+    // The ground shadow shrinks while airborne.
+    if (c.shadow) c.shadow.setScale(isGrounded ? 1 : 0.75, 1);
+}
+
+export function animateWalk(container, walkTimer, isMoving, isGrounded, time, vy) {
+    if (container.is3D) { animate3D(container, walkTimer, isMoving, isGrounded, time, vy); return; }
     if (isMoving && isGrounded) {
         const t = walkTimer;
 

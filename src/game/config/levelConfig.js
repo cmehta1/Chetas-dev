@@ -48,7 +48,8 @@ export const LEVELS = [
     },
     {
         id: 5,
-        name: 'Hobbies',
+        bonus: true,              // shown as the "Bonus level", not "Level 5": hobbies aren't a career stage
+        name: 'Hobbies & Interests',
         subtitle: 'Things I Love',
         zoneIds: [8],
         startX: 14000,
@@ -91,7 +92,7 @@ export const AUTO_JUMP_TRIGGERS = [
     { x: 13200, velocity: -380, level: 4 },
     { x: 13700, velocity: -350, level: 4 },
 
-    // Level 5: Hobbies
+    // Bonus level: Hobbies
     { x: 14500, velocity: -380, level: 5 },
     { x: 14900, velocity: -350, level: 5 },
     { x: 15100, velocity: -370, level: 5 },

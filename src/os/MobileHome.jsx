@@ -134,7 +134,7 @@ export default function MobileHome({ onPlay }) {
                             </span>
                             <span className="cos-play-copy">
                                 <span className="cos-play-title">Play my journey</span>
-                                <span className="cos-play-sub">5 levels · Gujarat to Kansas</span>
+                                <span className="cos-play-sub">4 levels + a bonus · Gujarat to Kansas</span>
                             </span>
                             <span className="cos-play-btn"><Icon name="play" size={15} /></span>
                         </button>

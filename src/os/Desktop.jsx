@@ -148,7 +148,7 @@ export default function Desktop({ onPlay }) {
                     <span className="cos-play-copy">
                         <span className="cos-play-kicker">Interactive</span>
                         <span className="cos-play-title">Play my journey</span>
-                        <span className="cos-play-sub">5 levels · Gujarat to Kansas</span>
+                        <span className="cos-play-sub">4 levels + a bonus · Gujarat to Kansas</span>
                     </span>
                     <span className="cos-play-btn"><Icon name="play" size={16} /></span>
                 </button>

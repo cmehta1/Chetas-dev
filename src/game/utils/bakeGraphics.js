@@ -97,22 +97,141 @@ function analyse(buf) {
     return draws;
 }
 
+/* ── Lighting ────────────────────────────────────────────────────────────────
+   The art is flat-coloured shapes. When it is baked we can afford real lighting, since it
+   is painted once rather than every frame:
+   - each filled shape gets a soft light-to-shade gradient (light from the upper left),
+     and tall narrow pieces (trunks, pillars, posts) are rounded like cylinders;
+   - each shape casts a soft shadow onto the parts drawn before it in the same object
+     (a window onto its wall, a leaf cluster onto the ones behind), never onto the sky;
+   - scenery gets a fine material grain so large walls don't look like flat plastic. */
+
+/** Lighting for scenery at `res` texture pixels per world unit. */
+export function sceneryLook(res) {
+    return { res, shade: 1.4, shadow: 0.38, blur: 2.6, offX: 1.4, offY: 2.2, minShade: 12, minShadow: 40, grain: 0.035 };
+}
+
+/** Lighting for the character: the same idea, a little softer and without grain. */
+export function characterLook(res) {
+    return { res, shade: 1.2, shadow: 0.32, blur: 1.6, offX: 0.6, offY: 1.4, minShade: 6, minShadow: 10, grain: 0, outline: 0.9, outlineColor: 'rgba(38,22,18,0.6)' };
+}
+
+const SHADOW_RGB = '24,22,48';   // shadows lean cool, highlights stay neutral
+
+function shadeShape(ctx, clip, b, a, look) {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    ctx.save();
+    clip();
+    // Mostly top-to-bottom, tilted toward the lower right so square shapes get a corner highlight.
+    const k = Math.min(0.3, (h / w) * 0.5);
+    const cx = (b.x0 + b.x1) / 2;
+    const v = ctx.createLinearGradient(cx - k * w, b.y0, cx + k * w, b.y1);
+    v.addColorStop(0, `rgba(255,255,255,${(0.17 * a * look.shade).toFixed(3)})`);
+    v.addColorStop(0.45, 'rgba(255,255,255,0)');
+    v.addColorStop(1, `rgba(${SHADOW_RGB},${(0.22 * a * look.shade).toFixed(3)})`);
+    ctx.fillStyle = v;
+    ctx.fillRect(b.x0, b.y0, w, h);
+    if (h > w * 2.2) {
+        const r = ctx.createLinearGradient(b.x0, 0, b.x1, 0);
+        r.addColorStop(0, `rgba(255,255,255,${(0.12 * a * look.shade).toFixed(3)})`);
+        r.addColorStop(0.35, 'rgba(255,255,255,0)');
+        r.addColorStop(1, `rgba(${SHADOW_RGB},${(0.2 * a * look.shade).toFixed(3)})`);
+        ctx.fillStyle = r;
+        ctx.fillRect(b.x0, b.y0, w, h);
+    }
+    ctx.restore();
+}
+
+function paintFill(ctx, fill, clip, b, a, look) {
+    const area = (b.x1 - b.x0) * (b.y1 - b.y0);
+    if (look && look.shadow && a > 0.35 && area >= look.minShadow) {
+        // Shadow only where something is already painted ('source-atop'); the shape itself
+        // is drawn again normally right after, covering its own atop-copy.
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-atop';
+        ctx.shadowColor = `rgba(${SHADOW_RGB},${(look.shadow * a).toFixed(3)})`;
+        ctx.shadowBlur = look.blur * look.res;
+        ctx.shadowOffsetX = look.offX * look.res;
+        ctx.shadowOffsetY = look.offY * look.res;
+        fill();
+        ctx.restore();
+    }
+    fill();
+    if (look && look.shade && area >= look.minShade && b.x1 - b.x0 >= 2 && b.y1 - b.y0 >= 2) shadeShape(ctx, clip, b, a, look);
+}
+
+let noiseCanvas = null;
+function grainPattern() {
+    if (!noiseCanvas) {
+        noiseCanvas = document.createElement('canvas');
+        noiseCanvas.width = noiseCanvas.height = 96;
+        const nctx = noiseCanvas.getContext('2d');
+        const img = nctx.createImageData(96, 96);
+        for (let i = 0; i < img.data.length; i += 4) {
+            const v = Math.random();
+            const c = v < 0.5 ? 0 : 255;
+            img.data[i] = img.data[i + 1] = img.data[i + 2] = c;
+            const t = Math.abs(v - 0.5) * 2;
+            img.data[i + 3] = Math.round(t * t * 255);
+        }
+        nctx.putImageData(img, 0, 0);
+    }
+    return noiseCanvas;
+}
+
+/** Fine speckle over everything already painted in this canvas. */
+function applyGrain(ctx, strength) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.globalAlpha = strength;
+    ctx.fillStyle = ctx.createPattern(grainPattern(), 'repeat');
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.restore();
+}
+
+/** Thin outline around everything painted in the canvas (drawn behind it), for crisp sprites. */
+function addOutline(ctx, px, color) {
+    const { width: w, height: h } = ctx.canvas;
+    const sil = document.createElement('canvas');
+    sil.width = w;
+    sil.height = h;
+    const sctx = sil.getContext('2d');
+    sctx.drawImage(ctx.canvas, 0, 0);
+    sctx.globalCompositeOperation = 'source-in';
+    sctx.fillStyle = color;
+    sctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'destination-over';
+    for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        ctx.drawImage(sil, Math.cos(a) * px, Math.sin(a) * px);
+    }
+    ctx.restore();
+    sil.width = sil.height = 0;
+}
+
 /**
- * Replay a command buffer into a 2D context, the way Phaser's WebGL renderer draws it.
- * Drawing commands whose box misses `clip` are skipped.
+ * Replay a command buffer into a 2D context, the way Phaser's WebGL renderer draws it,
+ * optionally with lighting (see sceneryLook). Drawing commands whose box misses `clip` are skipped.
  */
-function replay(ctx, buf, drawBoxes, clip) {
+function replay(ctx, buf, drawBoxes, clip, look = null) {
     ctx.beginPath();
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
     let d = 0;
-    const visible = at => {
+    let fillAlpha = 1;
+    const boxAt = at => {
         while (d < drawBoxes.length && drawBoxes[d].at < at) d++;
         const b = drawBoxes[d];
-        return b && b.at === at && b.x1 >= clip.x0 && b.x0 <= clip.x1 && b.y1 >= clip.y0 && b.y0 <= clip.y1;
+        return b && b.at === at && b.x1 >= clip.x0 && b.x0 <= clip.x1 && b.y1 >= clip.y0 && b.y0 <= clip.y1 ? b : null;
     };
+    const fillPath = () => ctx.fill();
+    const clipPath = () => ctx.clip();
     for (let i = 0; i < buf.length;) {
         const cmd = buf[i];
+        let b;
         switch (cmd) {
             case ARC: ctx.arc(buf[i + 1], buf[i + 2], buf[i + 3], buf[i + 4], buf[i + 5], buf[i + 6]); break;
             case BEGIN_PATH: ctx.beginPath(); break;
@@ -120,24 +239,34 @@ function replay(ctx, buf, drawBoxes, clip) {
             case MOVE_TO: ctx.moveTo(buf[i + 1], buf[i + 2]); break;
             case LINE_TO: ctx.lineTo(buf[i + 1], buf[i + 2]); break;
             case LINE_STYLE: ctx.lineWidth = buf[i + 1]; ctx.strokeStyle = rgba(buf[i + 2], buf[i + 3]); break;
-            case FILL_STYLE: ctx.fillStyle = rgba(buf[i + 1], buf[i + 2]); break;
-            case FILL_PATH: if (visible(i)) ctx.fill(); break;
-            case STROKE_PATH: if (visible(i)) ctx.stroke(); break;
-            case FILL_RECT: if (visible(i)) ctx.fillRect(buf[i + 1], buf[i + 2], buf[i + 3], buf[i + 4]); break;
+            case FILL_STYLE: ctx.fillStyle = rgba(buf[i + 1], buf[i + 2]); fillAlpha = buf[i + 2]; break;
+            case FILL_PATH:
+                if ((b = boxAt(i))) paintFill(ctx, fillPath, clipPath, b, fillAlpha, look);
+                break;
+            case STROKE_PATH: if (boxAt(i)) ctx.stroke(); break;
+            case FILL_RECT:
+                if ((b = boxAt(i))) {
+                    const p = new Path2D();
+                    p.rect(buf[i + 1], buf[i + 2], buf[i + 3], buf[i + 4]);
+                    paintFill(ctx, () => ctx.fill(p), () => ctx.clip(p), b, fillAlpha, look);
+                }
+                break;
             case FILL_TRIANGLE: case STROKE_TRIANGLE:
-                if (visible(i)) {
+                if ((b = boxAt(i))) {
                     // A separate path, so an open path being built around it is left alone (as in WebGL).
                     const p = new Path2D();
                     p.moveTo(buf[i + 1], buf[i + 2]);
                     p.lineTo(buf[i + 3], buf[i + 4]);
                     p.lineTo(buf[i + 5], buf[i + 6]);
                     p.closePath();
-                    if (cmd === FILL_TRIANGLE) ctx.fill(p); else ctx.stroke(p);
+                    if (cmd === FILL_TRIANGLE) paintFill(ctx, () => ctx.fill(p), () => ctx.clip(p), b, fillAlpha, look);
+                    else ctx.stroke(p);
                 }
                 break;
         }
         i += ARGS[cmd] + 1;
     }
+    if (look && look.grain) applyGrain(ctx, look.grain);
 }
 
 /**
@@ -172,7 +301,7 @@ function reachableLocal(scene, g) {
  * Game objects the scene keeps a handle on (in its own fields, or in arrays / plain records
  * stored there), with every place that holds them. Those may be moved or changed later.
  */
-function collectReferenced(scene) {
+export function collectReferenced(scene) {
     const seen = new Set();
     const refs = new Map();       // object -> [[holder, key], ...]
     const visit = (holder, key, depth) => {
@@ -202,7 +331,7 @@ function collectReferenced(scene) {
  * it: same position, rotation pivot (its local 0,0), scale, alpha and visibility.
  * Returns null if it can't be reproduced or would need an oversized texture.
  */
-function graphicsToImage(scene, g, resolution, keys) {
+function graphicsToImage(scene, g, resolution, keys, look = null) {
     const buf = g.commandBuffer;
     const draws = analyse(buf);
     if (!draws || !draws.length) return null;
@@ -211,10 +340,11 @@ function graphicsToImage(scene, g, resolution, keys) {
         x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0);
         x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1);
     }
-    x0 = Math.floor(x0 * resolution - 1) / resolution;
-    y0 = Math.floor(y0 * resolution - 1) / resolution;
-    x1 = Math.ceil(x1 * resolution + 1) / resolution;
-    y1 = Math.ceil(y1 * resolution + 1) / resolution;
+    const pad = 1 + (look?.outline || 0) * resolution;   // texture pixels
+    x0 = Math.floor(x0 * resolution - pad) / resolution;
+    y0 = Math.floor(y0 * resolution - pad) / resolution;
+    x1 = Math.ceil(x1 * resolution + pad) / resolution;
+    y1 = Math.ceil(y1 * resolution + pad) / resolution;
     const w = Math.round((x1 - x0) * resolution), h = Math.round((y1 - y0) * resolution);
     if (w < 1 || h < 1 || w > 2048 || h > 2048) return null;
 
@@ -223,7 +353,8 @@ function graphicsToImage(scene, g, resolution, keys) {
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.setTransform(resolution, 0, 0, resolution, -x0 * resolution, -y0 * resolution);
-    replay(ctx, buf, draws, { x0, y0, x1, y1 });
+    replay(ctx, buf, draws, { x0, y0, x1, y1 }, look && { ...look, res: resolution });
+    if (look?.outline) addOutline(ctx, look.outline * resolution, look.outlineColor);
     const key = `baked-part-${++uid}`;
     addCanvasTexture(scene, key, canvas);
     keys.push(key);
@@ -261,7 +392,7 @@ export function bakeStaticGraphics(scene, options = {}) {
             // The scene keeps a handle on this one and may move it (e.g. bobbing props), so it
             // becomes one image in its place and the scene's handles are pointed at that image.
             // Anything the scene redraws later must be marked `noBake`.
-            const img = graphicsToImage(scene, g, baseRes * 1.25, keys);
+            const img = graphicsToImage(scene, g, baseRes * 1.25, keys, g.flatLook ? null : sceneryLook(1));
             if (!img) { kept++; continue; }
             scene.children.addAt(img, scene.children.getIndex(g));
             for (const [holder, key] of referenced.get(g) || []) holder[key] = img;
@@ -327,7 +458,7 @@ export function bakeStaticGraphics(scene, options = {}) {
                 big.width = big.height = 0;
             } else {
                 ctx.setTransform(res, 0, 0, res, -x0 * res, -y0 * res);
-                replay(ctx, buf, draws, clip);
+                replay(ctx, buf, draws, clip, sf >= 0.9 && !g.flatLook ? sceneryLook(res) : null);
             }
 
             const key = `baked-${scene.sys.settings.key}-${++uid}`;
@@ -342,6 +473,7 @@ export function bakeStaticGraphics(scene, options = {}) {
                 .setDepth(g.depth)
                 .setAlpha(g.alpha)
                 .setBlendMode(g.blendMode);
+            img.zoneId = g.zoneId;
             images.push(img);
         }
 
@@ -362,7 +494,7 @@ export function bakeStaticGraphics(scene, options = {}) {
  * keeping each part's position, rotation pivot and draw order. Properties on the containers
  * that pointed at a part (like `character.headGfx`) are re-pointed at its image.
  */
-export function bakeContainerGraphics(scene, root, resolution) {
+export function bakeContainerGraphics(scene, root, resolution, look = characterLook(1)) {
     const keys = [];
     const swapped = new Map();
     const containers = [];
@@ -371,7 +503,7 @@ export function bakeContainerGraphics(scene, root, resolution) {
         for (const child of parent.list.slice()) {
             if (child.type === 'Container') { walk(child); continue; }
             if (child.type !== 'Graphics' || child.noBake) continue;
-            const img = graphicsToImage(scene, child, resolution, keys);
+            const img = graphicsToImage(scene, child, resolution, keys, look);
             if (!img) continue;
             parent.addAt(img, parent.getIndex(child));
             parent.remove(child, true);

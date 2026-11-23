@@ -898,7 +898,7 @@ export default class Level4Scene extends Phaser.Scene {
 
         if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
-        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time);
+        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time, this.player.body.velocity.y);
         updateCameraLead(this, k);
 
         this.starObjects.forEach(s => {
@@ -923,7 +923,7 @@ export default class Level4Scene extends Phaser.Scene {
         this.updateHUD();
         this.handleBuildingInteraction();
 
-        // End of Level 4 — transition to Level 5 (Hobbies)
+        // End of Level 4 — transition to the bonus level (Hobbies)
         if (this.player.x >= this.worldEndX - 80 && !this.isTransitioning) {
             this.isTransitioning = true;
             this.cameras.main.fadeOut(1000, 0, 0, 0);

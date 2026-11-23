@@ -267,20 +267,25 @@ export default class EndScene extends Phaser.Scene {
         const c = this.character;
 
         const bounce = Math.abs(Math.sin(this.danceTimer * 2)) * 8;
-        const legSwing = Math.sin(this.danceTimer) * 0.5;
-        const armSwing = Math.sin(this.danceTimer * 1.5) * 0.6;
+        if (c.is3D) {
+            // The 3D character has a rendered victory dance.
+            c.sprite.setFrame(`dance${Math.floor(time / 110) % 8}`);
+        } else {
+            const legSwing = Math.sin(this.danceTimer) * 0.5;
+            const armSwing = Math.sin(this.danceTimer * 1.5) * 0.6;
 
-        c.leftLeg.rotation = legSwing;
-        c.rightLeg.rotation = -legSwing;
-        c.leftArm.rotation = -armSwing - 0.3;
-        c.rightArm.rotation = armSwing + 0.3;
+            c.leftLeg.rotation = legSwing;
+            c.rightLeg.rotation = -legSwing;
+            c.leftArm.rotation = -armSwing - 0.3;
+            c.rightArm.rotation = armSwing + 0.3;
 
-        if (c.headGfx) {
-            c.headGfx.y = -42 - bounce;
-            c.headGfx.x = Math.sin(this.danceTimer * 0.7) * 3;
-        }
-        if (c.torsoGfx) {
-            c.torsoGfx.rotation = Math.sin(this.danceTimer * 0.5) * 0.05;
+            if (c.headGfx) {
+                c.headGfx.y = -42 - bounce;
+                c.headGfx.x = Math.sin(this.danceTimer * 0.7) * 3;
+            }
+            if (c.torsoGfx) {
+                c.torsoGfx.rotation = Math.sin(this.danceTimer * 0.5) * 0.05;
+            }
         }
 
         c.y = GAME_HEIGHT / 2 - 20 - bounce * 0.5;

@@ -21,6 +21,11 @@ const PhaserGame = forwardRef(function PhaserGame({ onGameReady }, ref) {
         gameRef.current = game;
         // Handle for local profiling scripts (dev server, or any build opened with ?perf).
         if (import.meta.env.DEV || new URLSearchParams(window.location.search).has('perf')) window.__game = game;
+        // Dev-only 3D art studio (scripts/render-art.mjs); never part of the production bundle.
+        if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('studio')) {
+            window.__studioMode = true;
+            import('../studio/studio.js').then(m => m.installStudio());
+        }
 
         if (ref) {
             ref.current = { game, scene: null };

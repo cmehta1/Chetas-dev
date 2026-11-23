@@ -10,7 +10,7 @@ export default function LevelIndicator() {
 
     return (
         <div className="level-indicator">
-            <span className="level-number">L{levelData.id}</span>
+            <span className="level-number">{levelData.bonus ? '★' : `L${levelData.id}`}</span>
             <span className="level-name">
                 {levelData.name || ''}
                 {zoneName && <span className="level-zone">: {zoneName}</span>}

@@ -1,9 +1,16 @@
 import Phaser from 'phaser';
 import { CANVAS_SCALE } from '../config/constants';
+import { queueArtManifest } from '../utils/renderedArt';
 
 export default class BootScene extends Phaser.Scene {
     constructor() {
         super('BootScene');
+    }
+
+    preload() {
+        // List of pre-rendered 3D art (public/game-art/manifest.json); the game falls back to
+        // its built-in drawings for anything missing.
+        queueArtManifest(this);
     }
 
     create() {

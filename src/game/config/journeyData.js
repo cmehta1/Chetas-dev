@@ -76,7 +76,7 @@ export const SKILLS_DATA = [
     { key: 'agentskills_7', id: 'agentskills', label: 'Agent Skills', zone: 7, proficiency: 4 },
 ];
 
-// Hobbies — displayed in Level 5
+// Hobbies — displayed in the bonus level
 export const HOBBIES_DATA = [
     { id: 'cricket', label: 'Cricket', category: 'Sports' },
     { id: 'football', label: 'Football', category: 'Sports' },

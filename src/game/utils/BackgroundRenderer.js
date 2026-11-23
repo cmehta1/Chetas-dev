@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT, GROUND_Y, TERRAIN, getTerrainY } from '../config/constants';
 import { addCanvasTexture } from './bakeGraphics';
+import { paintTree, paintGroundSurface, LEAVES } from './scenery';
 
 /**
  * Creates rich, detailed backgrounds for each zone.
@@ -43,7 +44,12 @@ export function renderZoneBackground(scene, zone) {
     }
 
     // === PARALLAX BACKGROUND LAYERS ===
+    // Tag this zone's distant layers so they cross-fade with the neighbouring zones' as the
+    // camera moves (they are drawn very wide and would otherwise show all level long).
+    const firstLayer = scene.children.list.length;
     drawParallaxLayers(scene, zone, rng);
+
+    scene.children.list.slice(firstLayer).forEach((o) => { if (o.scrollFactorX < 1) o.zoneId = zone.id; });
 
     // === THEME-SPECIFIC ELEMENTS ===
     switch (zone.theme) {
@@ -79,6 +85,7 @@ export function renderZoneBackground(scene, zone) {
     // === ZONE LABEL (positioned closer to ground, not at very top) ===
     const labelY = 380;
     const labelBg = scene.add.graphics();
+    labelBg.flatLook = true;
     labelBg.fillStyle(0x000000, 0.5);
     labelBg.fillRoundedRect(-120, -22, 240, 44, 10);
     labelBg.setPosition(cx, labelY);
@@ -193,6 +200,7 @@ function drawGroundShade(scene, zone) {
 function drawSun(scene, x, y, zone) {
     const sf = 0.05;
     const g = scene.add.graphics();
+    g.art = 'flat';
     g.setDepth(-18);
     g.setPosition((1 - sf) * (GAME_WIDTH / 2 - x), 0);
     g.fillStyle(0xFFFF00, 0.15);
@@ -214,6 +222,7 @@ function drawSun(scene, x, y, zone) {
 function drawMoon(scene, x, y, zone) {
     const sf = 0.05;
     const g = scene.add.graphics();
+    g.art = 'flat';
     g.setDepth(-18);
     g.setPosition((1 - sf) * (GAME_WIDTH / 2 - x), 0);
     g.fillStyle(0xECEFF1, 0.2);
@@ -229,6 +238,7 @@ function drawStarryNight(scene, zone) {
     const sf = 0.05;
     const zoneCX = zone.startX + (zone.endX - zone.startX) / 2;
     const g = scene.add.graphics();
+    g.art = 'flat';
     g.setDepth(-19);
     g.setPosition((1 - sf) * (GAME_WIDTH / 2 - zoneCX), 0);
     const rng = new Phaser.Math.RandomDataGenerator([`stars${zone.id}`]);
@@ -284,6 +294,7 @@ function drawParallaxLayers(scene, zone, rng) {
 
     // ── Layer 1: Far mountains (scrollFactor 0.1) ──
     const farG = scene.add.graphics().setDepth(-17);
+    farG.art = 'mountains';
     farG.setPosition(pxOff(0.1), 0);
     farG.fillStyle(hillHex2, 0.35);
     farG.beginPath();
@@ -304,6 +315,7 @@ function drawParallaxLayers(scene, zone, rng) {
 
     // ── Layer 2: Mid hills (scrollFactor 0.2) ──
     const midFarG = scene.add.graphics().setDepth(-16);
+    midFarG.art = 'mountains';
     midFarG.setPosition(pxOff(0.2), 0);
     midFarG.fillStyle(hillHex, 0.3);
     midFarG.beginPath();
@@ -510,6 +522,7 @@ function drawDistantSilhouettes(scene, zone, rng, cx, width, baseColor) {
     } else if (zone.theme === 'hobby-park') {
         // Distant rolling hills with colorful patches, ferris wheel silhouette
         const parkG = scene.add.graphics().setDepth(-13);
+        parkG.art = 'mountains';
         parkG.setPosition((1 - sf) * (GAME_WIDTH / 2 - cx), 0);
         // Gentle rolling hills
         parkG.fillStyle(0x4CAF50, 0.15);
@@ -589,6 +602,11 @@ function drawGround(scene, zone) {
 
     // ── Soft shading that deepens toward the bottom of the screen, for a sense of depth ──
     drawGroundShade(scene, zone);
+
+    // ── Topsoil, pebbles and grass (or kerb) along the surface ──
+    const surface = scene.add.graphics().setDepth(-1);
+    surface.art = 'flat';
+    paintGroundSurface(surface, zone.startX, zone.endX, getTerrainY, zone);
 
     // ── Stair lines on slope sections ──
     const stairsG = scene.add.graphics().setDepth(0);
@@ -835,18 +853,7 @@ function drawTemple(g, x, groundY) {
 function drawBanyanTree(scene, x, groundY) {
     const g = scene.add.graphics();
     g.setDepth(-3);
-    g.fillStyle(0x5D4037);
-    g.fillRect(x - 6, groundY - 60, 12, 60);
-    g.lineStyle(2, 0x5D4037, 0.5);
-    g.lineBetween(x - 20, groundY - 40, x - 25, groundY);
-    g.lineBetween(x + 20, groundY - 35, x + 22, groundY);
-    g.fillStyle(0x2E7D32);
-    g.fillCircle(x, groundY - 70, 30);
-    g.fillStyle(0x388E3C);
-    g.fillCircle(x - 18, groundY - 55, 22);
-    g.fillCircle(x + 18, groundY - 55, 22);
-    g.fillStyle(0x43A047);
-    g.fillCircle(x, groundY - 85, 20);
+    paintTree(g, x, groundY, { kind: 'banyan', height: 98, spread: 1.05, leaves: LEAVES.deep });
 }
 
 function drawAutoRickshaw(scene, x, groundY) {
@@ -1625,28 +1632,24 @@ function drawHobbyPark(scene, zone, rng) {
 function drawNormalTree(scene, x, groundY, rng) {
     const g = scene.add.graphics();
     g.setDepth(-3);
-    const h = rng.between(50, 80);
-    g.fillStyle(0x6D4C41);
-    g.fillRect(x - 4, groundY - h + 20, 8, h - 20);
-    g.fillStyle(0x4CAF50);
-    g.fillCircle(x, groundY - h + 10, 22);
-    g.fillStyle(0x388E3C);
-    g.fillCircle(x - 8, groundY - h + 22, 16);
-    g.fillCircle(x + 8, groundY - h + 22, 16);
+    const h = rng.between(50, 80);   // one draw from the zone's sequence, as before
+    paintTree(g, x, groundY, { height: h + 18, spread: 0.8 + (h - 50) / 150, leaves: h % 3 === 0 ? LEAVES.spring : LEAVES.green });
 }
 
 function drawFallTree(scene, x, groundY, color) {
     const g = scene.add.graphics();
     g.setDepth(-3);
-    g.fillStyle(0x5D4037);
-    g.fillRect(x - 4, groundY - 60, 8, 60);
-    g.fillStyle(color);
-    g.fillCircle(x, groundY - 70, 24);
-    g.fillCircle(x - 12, groundY - 55, 18);
-    g.fillCircle(x + 12, groundY - 55, 18);
-    g.fillStyle(color, 0.5);
-    g.fillCircle(x - 15, groundY - 3, 3);
-    g.fillCircle(x + 20, groundY - 2, 2);
+    const c = Phaser.Display.Color.IntegerToColor(color);
+    const tone = f => Phaser.Display.Color.GetColor(
+        Math.min(255, Math.round(c.red * f)), Math.min(255, Math.round(c.green * f)), Math.min(255, Math.round(c.blue * f)));
+    const leaves = [tone(0.55), tone(0.78), color, tone(1.3)];
+    paintTree(g, x, groundY, { height: 82, spread: 0.95, leaves, trunk: 0x4E342E });
+    // A few fallen leaves
+    const rng = new Phaser.Math.RandomDataGenerator([`fall-${x}`]);
+    for (let i = 0; i < 7; i++) {
+        g.fillStyle(leaves[1 + (i % 3)], 0.85);
+        g.fillEllipse(x + rng.between(-34, 34), groundY - rng.between(0, 2), rng.between(3, 5), 2);
+    }
 }
 
 function drawLampPost(scene, x, groundY) {

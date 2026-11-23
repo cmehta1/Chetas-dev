@@ -13,7 +13,7 @@ import { startCameraFollow, updateCameraLead } from '../utils/CameraLead';
 import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
 
 /**
- * Level 5: Hobbies & Interests (Zone 8)
+ * Bonus level: Hobbies & Interests (Zone 8)
  * Colorful park walk with hobby stations to discover
  */
 export default class Level5Scene extends Phaser.Scene {
@@ -85,7 +85,7 @@ export default class Level5Scene extends Phaser.Scene {
         this.createParallaxClouds();
         finishLevelSetup(this);
         this.updateHUD();
-        EventBus.emit('level-changed', { id: 5, name: 'Hobbies' });
+        EventBus.emit('level-changed', { id: 5, name: 'Bonus level', bonus: true });
         this.cameras.main.fadeIn(800);
         EventBus.emit('current-scene-ready', this);
     }
@@ -628,7 +628,7 @@ export default class Level5Scene extends Phaser.Scene {
 
         if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
-        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time);
+        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time, this.player.body.velocity.y);
         updateCameraLead(this, k);
 
         // Hobby station bob animation
