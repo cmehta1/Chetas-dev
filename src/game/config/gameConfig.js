@@ -21,6 +21,9 @@ export const gameConfig = {
         arcade: {
             gravity: { y: 0 },
             debug: false,
+            // Step physics with each rendered frame instead of a fixed 60 Hz clock, so the
+            // player (and the camera following it) moves smoothly on 90/120/144 Hz screens.
+            fixedStep: false,
         },
     },
     scale: {
@@ -29,7 +32,9 @@ export const gameConfig = {
     },
     render: {
         antialias: true,
-        roundPixels: true,
+        // Positions stay sub-pixel; the camera snaps its scroll to whole screen pixels
+        // itself (see CameraLead), which keeps motion smooth and textures sharp.
+        roundPixels: false,
     },
     scene: [BootScene, PreloaderScene, LevelTransitionScene, Level1Scene, Level2Scene, Level3Scene, Level4Scene, Level5Scene, EndScene],
     backgroundColor: '#87CEEB',

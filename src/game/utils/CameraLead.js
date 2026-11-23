@@ -1,3 +1,4 @@
+import Phaser from 'phaser';
 import { GAME_WIDTH, getCameraMargin, isMobilePortrait } from '../config/constants';
 
 /* Camera "look-ahead": while the player heads forward the character sits near the left
@@ -25,17 +26,33 @@ export function startCameraFollow(scene) {
         y: mobile ? 30 : 50,
     };
     scene.cameraLead.current = scene.facingRight === false ? scene.cameraLead.back : scene.cameraLead.ahead;
-    cam.startFollow(scene.player, true, LERP_X, LERP_Y);
+    // Phaser's own rounding floors the scroll to whole game units (2 screen pixels at 2x),
+    // which makes the view advance in uneven jumps. Snap to the screen's pixel grid instead.
+    cam.startFollow(scene.player, false, LERP_X, LERP_Y);
     cam.setFollowOffset(scene.cameraLead.current, scene.cameraLead.y);
+    cam.on(Phaser.Cameras.Scene2D.Events.FOLLOW_UPDATE, snapToPixels);
+    scene.events.once('shutdown', () => cam.off(Phaser.Cameras.Scene2D.Events.FOLLOW_UPDATE, snapToPixels));
 }
 
-/** Ease the look-ahead toward the direction the player is facing. Call every frame. */
-export function updateCameraLead(scene) {
+function snapToPixels(cam) {
+    const z = cam.zoom;
+    cam.scrollX = Math.round(cam.scrollX * z) / z;
+    cam.scrollY = Math.round(cam.scrollY * z) / z;
+}
+
+/** Per-frame easing factor `f` (tuned at 60 fps) for a frame that is `k` 60-fps frames long. */
+const ease = (f, k) => 1 - Math.pow(1 - f, k);
+
+/** Ease the look-ahead toward the direction the player is facing. Call every frame with the
+    frame-length multiplier, so the camera feels the same at 30, 60 or 120 fps. */
+export function updateCameraLead(scene, k = 1) {
     const lead = scene.cameraLead;
     if (!lead) return;
     const target = scene.facingRight ? lead.ahead : lead.back;
-    lead.current += (target - lead.current) * EASE;
-    scene.cameras.main.setFollowOffset(lead.current, lead.y);
+    lead.current += (target - lead.current) * ease(EASE, k);
+    const cam = scene.cameras.main;
+    cam.setFollowOffset(lead.current, lead.y);
+    cam.setLerp(ease(LERP_X, k), ease(LERP_Y, k));
 }
 
 /** Keep a centred text object (e.g. "+ Java ★★★★") fully inside the visible screen

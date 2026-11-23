@@ -41,7 +41,17 @@ function App() {
         return () => EventBus.off('enter-building', onEnterBuilding);
     }, []);
 
+    // The building interior covers the whole screen and runs its own 3D scene, so stop
+    // drawing the game underneath it until the visitor walks back out.
+    useEffect(() => {
+        if (buildingZone === null) return;
+        const loop = phaserRef.current?.game?.loop;
+        loop?.sleep();
+        return () => loop?.wake(true);
+    }, [buildingZone]);
+
     const handleBuildingClose = () => {
+        phaserRef.current?.game?.loop?.wake(true);
         setBuildingZone(null);
         EventBus.emit('exit-building');
     };

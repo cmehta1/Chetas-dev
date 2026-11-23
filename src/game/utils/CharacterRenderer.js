@@ -1,3 +1,5 @@
+import { bakeContainerGraphics } from './bakeGraphics';
+
 /**
  * Improved character with multi-joint limbs (knee/elbow bends),
  * belt detail, better shoes, and natural walk animation.
@@ -288,7 +290,9 @@ export function createCharacter(scene, stage) {
     c.torsoGfx = torso;
     c.shadow = c.list[0];
 
-    return c;
+    // Draw each part once into a texture; redrawing ~2,000 vector commands every frame was a
+    // noticeable cost on phones. Extra resolution keeps it sharp at the largest growth stage.
+    return bakeContainerGraphics(scene, c, scene.cameras.main.zoom * 1.5);
 }
 
 /**

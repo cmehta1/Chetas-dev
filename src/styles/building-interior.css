@@ -427,8 +427,7 @@
 
     .bi-intro-blurb {
         max-width: 80%;
-        background: rgba(10, 10, 26, 0.75);
-        backdrop-filter: blur(8px);
+        background: rgba(10, 10, 26, 0.82);
         padding: 14px 16px;
         border-radius: 10px;
         border: 1px solid rgba(255, 255, 255, 0.06);
@@ -440,9 +439,11 @@
         padding: 0;
     }
 
+    /* Near-opaque on phones, so skip the live blur over the animated 3D canvas: it is
+       recomputed every frame and was a big cost for little visible effect. */
     .bi-card {
-        background: rgba(10, 10, 26, 0.8);
-        backdrop-filter: blur(10px);
+        background: rgba(10, 10, 26, 0.84);
+        backdrop-filter: none;
     }
 
     .bi-intro-left .bi-intro-heading::after,

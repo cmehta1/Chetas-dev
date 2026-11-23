@@ -10,6 +10,7 @@ import { AUTO_JUMP_TRIGGERS } from '../config/levelConfig';
 import { createCharacter, animateWalk } from '../utils/CharacterRenderer';
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
 import { startCameraFollow, updateCameraLead, keepInView } from '../utils/CameraLead';
+import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
 
 /**
  * Level 1: Childhood + School Years (Zones 0-1)
@@ -83,6 +84,7 @@ export default class Level1Scene extends Phaser.Scene {
         EventBus.on('joystick-jump', () => { this.mobileJumpRequested = true; });
 
         this.createParallaxClouds();
+        finishLevelSetup(this);
         this.updateHUD();
         EventBus.emit('level-changed', { id: 1, name: 'Early Days' });
         this.cameras.main.fadeIn(800);
@@ -382,12 +384,7 @@ export default class Level1Scene extends Phaser.Scene {
         const clamped = Phaser.Math.Clamp(zoneProgress, 0, 1);
         const year = Math.floor(zoneData.yearStart + (zoneData.yearEnd - zoneData.yearStart) * clamped);
 
-        EventBus.emit('year-updated', year);
-        EventBus.emit('zone-changed', {
-            id: this.currentZoneId, name: zone.name, city: zoneData.city,
-            flag: zone.flag, subtitle: zone.subtitle,
-            progress: this.player.x / 16500,
-        });
+        emitHud(this, zone, zoneData, year, this.player.x / 16500);
     }
 
     growPlayer(newStage) {
@@ -443,8 +440,9 @@ export default class Level1Scene extends Phaser.Scene {
         EventBus.emit('enter-building', { zoneId: building.zone.id });
     }
 
-    update(time) {
+    update(time, delta) {
         if (this.isTransitioning) return;
+        const k = frameScale(delta);
 
         // Terrain following
         const terrainY = getTerrainY(this.player.x);
@@ -469,7 +467,7 @@ export default class Level1Scene extends Phaser.Scene {
         if (Math.abs(this.scrollVelocity) > 5) {
             moveX = this.scrollVelocity;
             this.facingRight = this.scrollVelocity > 0;
-            this.scrollVelocity *= 0.92;
+            this.scrollVelocity *= damp(0.92, k);
         } else {
             this.scrollVelocity = 0;
         }
@@ -506,16 +504,16 @@ export default class Level1Scene extends Phaser.Scene {
             this.playerVisual.setScale(sx, Math.abs(this.playerVisual.scaleY));
         }
 
-        if (this.isMoving) this.walkTimer += 0.2;
+        if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
         animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time);
-        updateCameraLead(this);
+        updateCameraLead(this, k);
 
         // Star animation
         this.starObjects.forEach(s => {
             if (!s.collected && s.shape.active) {
                 s.shape.y = s.baseY + Math.sin(time * 0.003 + s.skill.zone * 10 + s.shape.x * 0.01) * 6;
-                s.shape.angle += 1.5;
+                s.shape.angle += 1.5 * k;
                 s.glow.y = s.shape.y;
                 s.label.y = s.shape.y - 28;
                 s.profLabel.y = s.shape.y - 16;

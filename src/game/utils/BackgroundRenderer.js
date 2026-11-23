@@ -1,32 +1,25 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT, GROUND_Y, TERRAIN, getTerrainY } from '../config/constants';
+import { addCanvasTexture } from './bakeGraphics';
 
 /**
  * Creates rich, detailed backgrounds for each zone.
  */
 export function renderZoneBackground(scene, zone) {
     const width = zone.endX - zone.startX;
+    // Per-run drawing state (Phaser reuses the scene object when a level restarts).
+    if (!scene._bg) {
+        scene._bg = {};
+        scene.events.once('shutdown', () => { scene._bg = null; });
+    }
     const cx = zone.startX + width / 2;
 
-    // === SKY GRADIENT (extra wide for parallax scrolling) ===
-    const skyGfx = scene.add.graphics();
-    skyGfx.setDepth(-20);
-    const steps = 40;
-    const topColor = Phaser.Display.Color.IntegerToColor(zone.skyTop);
-    const bottomColor = Phaser.Display.Color.IntegerToColor(zone.skyBottom);
-    const skyPad = width * 0.5; // extra width so sky covers parallax shift
-    for (let i = 0; i < steps; i++) {
-        const t = i / steps;
-        const color = Phaser.Display.Color.Interpolate.ColorWithColor(topColor, bottomColor, 100, Math.floor(t * 100));
-        const hexColor = Phaser.Display.Color.GetColor(color.r, color.g, color.b);
-        const bandHeight = GROUND_Y / steps + 1;
-        skyGfx.fillStyle(hexColor);
-        skyGfx.fillRect(zone.startX - skyPad, i * bandHeight, width + skyPad * 2, bandHeight + 1);
-    }
+    // === SKY GRADIENT (blends into the previous zone's sky) ===
+    drawSky(scene, zone);
 
     // === CELESTIAL BODY (sun/moon) — only one per scene ===
-    if (!scene._celestialRendered) {
-        scene._celestialRendered = true;
+    if (!scene._bg.celestial) {
+        scene._bg.celestial = true;
         if (zone.theme === 'flight' || zone.theme === 'oracle-tech') {
             drawMoon(scene, zone.startX + width * 0.8, 80, zone);
             drawStarryNight(scene, zone);
@@ -105,6 +98,96 @@ export function renderZoneBackground(scene, zone) {
         color: '#cccccc',
     });
     sublabel.setOrigin(0.5).setDepth(6);
+}
+
+/** Smooth vertical sky gradient for one zone; cross-fades from the zone before it. */
+function drawSky(scene, zone) {
+    const FADE = 900;      // world units over which one zone's sky fades into the next
+    const REACH = 2400;    // past the level's ends, for camera margins on wide screens
+    const blendIn = scene._bg.lastSky === zone.id - 1;
+    scene._bg.lastSky = zone.id;
+    const x0 = blendIn ? zone.startX - FADE / 2 : zone.startX - REACH;
+    const x1 = zone.endX + REACH;   // the next zone's sky is drawn on top of this overhang
+    const key = `sky-${zone.id}-${blendIn ? 'blend' : 'solid'}`;
+
+    if (!scene.textures.exists(key)) {
+        const W = 512, H = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        const css = c => `#${c.toString(16).padStart(6, '0')}`;
+        const horizon = GROUND_Y / GAME_HEIGHT;
+        const v = ctx.createLinearGradient(0, 0, 0, H);
+        v.addColorStop(0, css(zone.skyTop));
+        v.addColorStop(horizon * 0.92, css(zone.skyBottom));
+        v.addColorStop(1, css(zone.skyBottom));
+        ctx.fillStyle = v;
+        ctx.fillRect(0, 0, W, H);
+        // A soft band of light haze just above the horizon.
+        const haze = ctx.createLinearGradient(0, H * horizon * 0.55, 0, H * horizon);
+        haze.addColorStop(0, 'rgba(255,255,255,0)');
+        haze.addColorStop(1, zone.theme === 'flight' || zone.theme === 'oracle-tech' ? 'rgba(120,160,255,0.10)' : 'rgba(255,255,255,0.22)');
+        ctx.fillStyle = haze;
+        ctx.fillRect(0, 0, W, H);
+        if (blendIn) {
+            // Ease the fade in and out (smoothstep); a linear ramp shows a visible line where it starts.
+            const f = FADE / (x1 - x0);
+            const h = ctx.createLinearGradient(0, 0, W, 0);
+            for (let i = 0; i <= 12; i++) {
+                const t = i / 12;
+                h.addColorStop(f * t, `rgba(0,0,0,${(t * t * (3 - 2 * t)).toFixed(3)})`);
+            }
+            h.addColorStop(1, 'rgba(0,0,0,1)');
+            ctx.globalCompositeOperation = 'destination-in';
+            ctx.fillStyle = h;
+            ctx.fillRect(0, 0, W, H);
+        }
+        addCanvasTexture(scene, key, canvas);
+    }
+    scene.add.image(x0, 0, key).setOrigin(0, 0).setDisplaySize(x1 - x0, GAME_HEIGHT).setDepth(-20);
+}
+
+/** Soften the hard colour seam where one zone's ground meets the next. */
+function drawGroundBlend(scene, prev, zone) {
+    const SPAN = 320;
+    const key = `ground-blend-${prev.id}`;
+    if (!scene.textures.exists(key)) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 4;
+        const ctx = canvas.getContext('2d');
+        const c = prev.groundColor;
+        const rgb = `${(c >> 16) & 255},${(c >> 8) & 255},${c & 255}`;
+        const h = ctx.createLinearGradient(0, 0, 128, 0);
+        for (let i = 0; i <= 8; i++) {
+            const t = i / 8;
+            h.addColorStop(t, `rgba(${rgb},${(1 - t * t * (3 - 2 * t)).toFixed(3)})`);
+        }
+        ctx.fillStyle = h;
+        ctx.fillRect(0, 0, 128, 4);
+        addCanvasTexture(scene, key, canvas);
+    }
+    const top = getTerrainY(zone.startX) + 3;
+    scene.add.image(zone.startX, top, key).setOrigin(0, 0).setDisplaySize(SPAN, GAME_HEIGHT - top).setDepth(-1);
+}
+
+function drawGroundShade(scene, zone) {
+    const key = 'ground-shade';
+    if (!scene.textures.exists(key)) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 4;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        const v = ctx.createLinearGradient(0, 0, 0, 64);
+        v.addColorStop(0, 'rgba(0,0,0,0)');
+        v.addColorStop(1, 'rgba(0,0,0,0.3)');
+        ctx.fillStyle = v;
+        ctx.fillRect(0, 0, 4, 64);
+        addCanvasTexture(scene, key, canvas);
+    }
+    const top = GROUND_Y + 8;
+    scene.add.image(zone.startX, top, key).setOrigin(0, 0).setDisplaySize(zone.endX - zone.startX, GAME_HEIGHT - top).setDepth(-1);
 }
 
 function drawSun(scene, x, y, zone) {
@@ -477,7 +560,9 @@ function drawGround(scene, zone) {
     }
 
     // ── Filled terrain polygon ──
+    // One plain polygon is cheap to draw live, stays crisp, and would be a big texture if baked.
     const g = scene.add.graphics().setDepth(-1);
+    g.noBake = true;
     g.fillStyle(zone.groundColor);
     g.beginPath();
     g.moveTo(zone.startX, GAME_HEIGHT);
@@ -496,6 +581,14 @@ function drawGround(scene, zone) {
         g.lineTo(zonePoints[i][0], zonePoints[i][1]);
     }
     g.strokePath();
+
+    // ── Blend from the previous zone's ground colour ──
+    const prev = scene._bg.lastGround;
+    if (prev && prev.id === zone.id - 1 && prev.groundColor !== zone.groundColor) drawGroundBlend(scene, prev, zone);
+    scene._bg.lastGround = zone;
+
+    // ── Soft shading that deepens toward the bottom of the screen, for a sense of depth ──
+    drawGroundShade(scene, zone);
 
     // ── Stair lines on slope sections ──
     const stairsG = scene.add.graphics().setDepth(0);

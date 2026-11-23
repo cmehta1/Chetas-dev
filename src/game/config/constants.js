@@ -5,7 +5,20 @@ export const GAME_HEIGHT = 720;
 // Canvas scale factor for crisp HD rendering.
 // The game canvas renders at GAME_WIDTH*CANVAS_SCALE × GAME_HEIGHT*CANVAS_SCALE,
 // while all game coordinates stay in the 1280×720 space via camera zoom.
-export const CANVAS_SCALE = 2;
+// It matches the screen's physical pixels per game unit (capped at 2), so a 1080p
+// monitor or small laptop doesn't render a 2560×1440 canvas only to shrink it.
+function pickCanvasScale() {
+    if (typeof window === 'undefined') return 2;
+    const w = window.innerWidth, h = window.innerHeight;
+    const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    // Phones fill the screen (ENVELOP), everything else letterboxes (FIT); see gameConfig.
+    const cssPerUnit = touch && w < 1024
+        ? Math.max(w / GAME_WIDTH, h / GAME_HEIGHT)
+        : Math.min(w / GAME_WIDTH, h / GAME_HEIGHT);
+    const wanted = Math.ceil(cssPerUnit * (window.devicePixelRatio || 1) * 4) / 4;
+    return Math.min(2, Math.max(1, wanted));
+}
+export const CANVAS_SCALE = pickCanvasScale();
 
 // World dimensions
 export const WORLD_WIDTH = 16500;

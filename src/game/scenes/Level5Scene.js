@@ -10,6 +10,7 @@ import { AUTO_JUMP_TRIGGERS } from '../config/levelConfig';
 import { createCharacter, animateWalk } from '../utils/CharacterRenderer';
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
 import { startCameraFollow, updateCameraLead } from '../utils/CameraLead';
+import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
 
 /**
  * Level 5: Hobbies & Interests (Zone 8)
@@ -82,6 +83,7 @@ export default class Level5Scene extends Phaser.Scene {
         EventBus.on('joystick-jump', () => { this.mobileJumpRequested = true; });
 
         this.createParallaxClouds();
+        finishLevelSetup(this);
         this.updateHUD();
         EventBus.emit('level-changed', { id: 5, name: 'Hobbies' });
         this.cameras.main.fadeIn(800);
@@ -562,16 +564,12 @@ export default class Level5Scene extends Phaser.Scene {
         const zoneData = JOURNEY.zones[this.currentZoneId];
         if (!zoneData) return;
 
-        EventBus.emit('year-updated', 2026);
-        EventBus.emit('zone-changed', {
-            id: this.currentZoneId, name: zone.name, city: zoneData.city,
-            flag: zone.flag, subtitle: zone.subtitle,
-            progress: this.player.x / 16500,
-        });
+        emitHud(this, zone, zoneData, 2026, this.player.x / 16500);
     }
 
-    update(time) {
+    update(time, delta) {
         if (this.isTransitioning) return;
+        const k = frameScale(delta);
 
         const terrainY = getTerrainY(this.player.x);
         this.groundPlatform.y = terrainY + 200;
@@ -594,7 +592,7 @@ export default class Level5Scene extends Phaser.Scene {
         if (Math.abs(this.scrollVelocity) > 5) {
             moveX = this.scrollVelocity;
             this.facingRight = this.scrollVelocity > 0;
-            this.scrollVelocity *= 0.92;
+            this.scrollVelocity *= damp(0.92, k);
         } else {
             this.scrollVelocity = 0;
         }
@@ -628,10 +626,10 @@ export default class Level5Scene extends Phaser.Scene {
             this.playerVisual.setScale(sx, Math.abs(this.playerVisual.scaleY));
         }
 
-        if (this.isMoving) this.walkTimer += 0.2;
+        if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
         animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time);
-        updateCameraLead(this);
+        updateCameraLead(this, k);
 
         // Hobby station bob animation
         this.hobbyStations.forEach(s => {

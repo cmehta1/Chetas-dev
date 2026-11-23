@@ -10,6 +10,7 @@ import { AUTO_JUMP_TRIGGERS } from '../config/levelConfig';
 import { createCharacter, animateWalk } from '../utils/CharacterRenderer';
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
 import { startCameraFollow, updateCameraLead, keepInView } from '../utils/CameraLead';
+import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
 
 /**
  * Level 3: Masters at SUNY Binghamton (Zone 4)
@@ -83,6 +84,7 @@ export default class Level3Scene extends Phaser.Scene {
         EventBus.on('joystick-jump', () => { this.mobileJumpRequested = true; });
 
         this.createParallaxClouds();
+        finishLevelSetup(this);
         this.updateHUD();
         EventBus.emit('level-changed', { id: 3, name: 'Masters' });
         this.cameras.main.fadeIn(800);
@@ -446,12 +448,7 @@ export default class Level3Scene extends Phaser.Scene {
         const clamped = Phaser.Math.Clamp(zoneProgress, 0, 1);
         const year = Math.floor(zoneData.yearStart + (zoneData.yearEnd - zoneData.yearStart) * clamped);
 
-        EventBus.emit('year-updated', year);
-        EventBus.emit('zone-changed', {
-            id: this.currentZoneId, name: zone.name, city: zoneData.city,
-            flag: zone.flag, subtitle: zone.subtitle,
-            progress: this.player.x / 16500,
-        });
+        emitHud(this, zone, zoneData, year, this.player.x / 16500);
     }
 
     handleBuildingInteraction() {
@@ -476,11 +473,11 @@ export default class Level3Scene extends Phaser.Scene {
         EventBus.emit('enter-building', { zoneId: building.zone.id });
     }
 
-    updateWeather(time) {
+    updateWeather(time, k) {
         // Animate snow
         this.snowParticles.forEach(p => {
-            p.obj.y += p.speed;
-            p.obj.x += p.drift + Math.sin(time * 0.001 + p.startX) * 0.3;
+            p.obj.y += p.speed * k;
+            p.obj.x += (p.drift + Math.sin(time * 0.001 + p.startX) * 0.3) * k;
             if (p.obj.y > GAME_HEIGHT + 10) {
                 p.obj.y = -10;
                 p.obj.x = this.levelZone.startX + Phaser.Math.Between(0, this.levelZone.endX - this.levelZone.startX);
@@ -489,8 +486,8 @@ export default class Level3Scene extends Phaser.Scene {
 
         // Animate falling leaves
         this.leafParticles.forEach(p => {
-            p.obj.y += p.speed;
-            p.obj.x += p.drift + Math.sin(time * 0.001 * p.wobble + p.phase) * 1.5;
+            p.obj.y += p.speed * k;
+            p.obj.x += (p.drift + Math.sin(time * 0.001 * p.wobble + p.phase) * 1.5) * k;
             p.obj.rotation = Math.sin(time * 0.002 + p.phase) * 0.5;
             if (p.obj.y > GAME_HEIGHT + 20) {
                 p.obj.y = -20;
@@ -499,8 +496,9 @@ export default class Level3Scene extends Phaser.Scene {
         });
     }
 
-    update(time) {
+    update(time, delta) {
         if (this.isTransitioning) return;
+        const k = frameScale(delta);
 
         const terrainY = getTerrainY(this.player.x);
         this.groundPlatform.y = terrainY + 200;
@@ -523,7 +521,7 @@ export default class Level3Scene extends Phaser.Scene {
         if (Math.abs(this.scrollVelocity) > 5) {
             moveX = this.scrollVelocity;
             this.facingRight = this.scrollVelocity > 0;
-            this.scrollVelocity *= 0.92;
+            this.scrollVelocity *= damp(0.92, k);
         } else {
             this.scrollVelocity = 0;
         }
@@ -557,15 +555,15 @@ export default class Level3Scene extends Phaser.Scene {
             this.playerVisual.setScale(sx, Math.abs(this.playerVisual.scaleY));
         }
 
-        if (this.isMoving) this.walkTimer += 0.2;
+        if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
         animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time);
-        updateCameraLead(this);
+        updateCameraLead(this, k);
 
         this.starObjects.forEach(s => {
             if (!s.collected && s.shape.active) {
                 s.shape.y = s.baseY + Math.sin(time * 0.003 + s.shape.x * 0.01) * 6;
-                s.shape.angle += 1.5;
+                s.shape.angle += 1.5 * k;
                 s.glow.y = s.shape.y;
                 s.label.y = s.shape.y - 28;
                 s.profLabel.y = s.shape.y - 16;
@@ -575,7 +573,7 @@ export default class Level3Scene extends Phaser.Scene {
         this.checkStarCollisions();
         this.updateHUD();
         this.handleBuildingInteraction();
-        this.updateWeather(time);
+        this.updateWeather(time, k);
 
         // End of zone transition
         if (this.player.x >= this.levelZone.endX - 50 && !this.isTransitioning) {

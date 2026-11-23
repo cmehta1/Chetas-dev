@@ -19,6 +19,8 @@ const PhaserGame = forwardRef(function PhaserGame({ onGameReady }, ref) {
 
         const game = new Phaser.Game(config);
         gameRef.current = game;
+        // Handle for local profiling scripts (dev server, or any build opened with ?perf).
+        if (import.meta.env.DEV || new URLSearchParams(window.location.search).has('perf')) window.__game = game;
 
         if (ref) {
             ref.current = { game, scene: null };

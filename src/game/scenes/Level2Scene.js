@@ -8,7 +8,8 @@ import {
 import { JOURNEY, SKILLS_DATA } from '../config/journeyData';
 import { createCharacter, createParachuteCharacter, animateWalk } from '../utils/CharacterRenderer';
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
-import { startCameraFollow, updateCameraLead, keepInView } from '../utils/CameraLead';
+import { startCameraFollow, updateCameraLead, keepInView, visibleWidth } from '../utils/CameraLead';
+import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
 
 /**
  * Level 2: Engineering + Flight (Zones 2-3)
@@ -91,6 +92,7 @@ export default class Level2Scene extends Phaser.Scene {
         EventBus.on('joystick-jump', () => { this.mobileJumpRequested = true; });
 
         this.createParallaxClouds();
+        finishLevelSetup(this);
         this.updateHUD();
         EventBus.emit('level-changed', { id: 2, name: 'Engineering' });
         this.cameras.main.fadeIn(800);
@@ -432,7 +434,9 @@ export default class Level2Scene extends Phaser.Scene {
             duration: 3000,
             ease: 'Sine.easeInOut',
             onUpdate: () => {
-                this.cameras.main.scrollX = this.airplane.x - GAME_WIDTH / 2;
+                // Keep the plane a little left of centre on every screen size.
+                const cam = this.cameras.main;
+                cam.scrollX = this.airplane.x + visibleWidth() * 0.12 - cam.width / 2;
             },
             onComplete: () => {
                 this.airplane.setVisible(false);
@@ -462,12 +466,7 @@ export default class Level2Scene extends Phaser.Scene {
         const clamped = Phaser.Math.Clamp(zoneProgress, 0, 1);
         const year = Math.floor(zoneData.yearStart + (zoneData.yearEnd - zoneData.yearStart) * clamped);
 
-        EventBus.emit('year-updated', year);
-        EventBus.emit('zone-changed', {
-            id: this.currentZoneId, name: zone.name, city: zoneData.city,
-            flag: zone.flag, subtitle: zone.subtitle,
-            progress: this.player.x / 16500,
-        });
+        emitHud(this, zone, zoneData, year, this.player.x / 16500);
     }
 
     handleBuildingInteraction() {
@@ -490,8 +489,9 @@ export default class Level2Scene extends Phaser.Scene {
         this._pointerWasDown = this.input.activePointer.isDown;
     }
 
-    update(time) {
+    update(time, delta) {
         if (this.isTransitioning) return;
+        const k = frameScale(delta);
 
         // Check if entering flight zone
         const currentZone = ZONES[this.currentZoneId];
@@ -524,7 +524,7 @@ export default class Level2Scene extends Phaser.Scene {
         if (Math.abs(this.scrollVelocity) > 5) {
             moveX = this.scrollVelocity;
             this.facingRight = this.scrollVelocity > 0;
-            this.scrollVelocity *= 0.92;
+            this.scrollVelocity *= damp(0.92, k);
         } else {
             this.scrollVelocity = 0;
         }
@@ -549,16 +549,16 @@ export default class Level2Scene extends Phaser.Scene {
             this.playerVisual.setScale(sx, Math.abs(this.playerVisual.scaleY));
         }
 
-        if (this.isMoving) this.walkTimer += 0.2;
+        if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
         animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time);
-        updateCameraLead(this);
+        updateCameraLead(this, k);
 
         // Star animation
         this.starObjects.forEach(s => {
             if (!s.collected && s.shape.active) {
                 s.shape.y = s.baseY + Math.sin(time * 0.003 + s.skill.zone * 10 + s.shape.x * 0.01) * 6;
-                s.shape.angle += 1.5;
+                s.shape.angle += 1.5 * k;
                 s.glow.y = s.shape.y;
                 s.label.y = s.shape.y - 28;
                 s.profLabel.y = s.shape.y - 16;
