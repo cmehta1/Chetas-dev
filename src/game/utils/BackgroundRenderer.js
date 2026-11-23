@@ -29,9 +29,14 @@ export function renderZoneBackground(scene, zone) {
         }
     }
 
+    // Tag this zone's distant layers (clouds, hills, skyline, far trees) so they cross-fade
+    // with the neighbouring zones' as the camera moves; they are drawn very wide and would
+    // otherwise show all level long.
+    const firstLayer = scene.children.list.length;
+
     // === CLOUDS ===
     const rng = new Phaser.Math.RandomDataGenerator([`bg${zone.id}`]);
-    const numClouds = zone.isCutscene ? 12 : 5;
+    const numClouds = zone.isCutscene ? 0 : 5;   // in flight, soft clouds stream past instead (Level2Scene)
     for (let i = 0; i < numClouds; i++) {
         const cx2 = zone.startX + rng.between(50, width - 50);
         const cy = rng.between(40, 200);
@@ -44,9 +49,6 @@ export function renderZoneBackground(scene, zone) {
     }
 
     // === PARALLAX BACKGROUND LAYERS ===
-    // Tag this zone's distant layers so they cross-fade with the neighbouring zones' as the
-    // camera moves (they are drawn very wide and would otherwise show all level long).
-    const firstLayer = scene.children.list.length;
     drawParallaxLayers(scene, zone, rng);
 
     scene.children.list.slice(firstLayer).forEach((o) => { if (o.scrollFactorX < 1) o.zoneId = zone.id; });
@@ -355,6 +357,11 @@ function drawParallaxLayers(scene, zone, rng) {
         const treeH = rng.between(40, 70);
         const color = i % 2 === 0 ? treeColor1 : treeColor2;
 
+        (midG.treeSpecs ||= []).push({
+            x: tx, groundY: ty + treeH * 0.1, height: treeH * 0.7 + treeW * 0.5, spread: treeW / 54, seed: tx + i,
+            leaves: [Phaser.Display.Color.ValueToColor(color).darken(25).color, color, Phaser.Display.Color.ValueToColor(color).lighten(12).color, Phaser.Display.Color.ValueToColor(color).lighten(25).color],
+        });
+        midG.art = 'tree';
         midG.fillStyle(0x5D4037, 0.4);
         midG.fillRect(tx - 2, ty - treeH * 0.4, 4, treeH * 0.5);
         midG.fillStyle(color, 0.35);
@@ -1212,69 +1219,110 @@ function drawDeptBlock(scene, x, groundY, w, h, color) {
 
 // === FLIGHT SCENE ===
 function drawFlightScene(scene, zone, rng) {
-    const cx = zone.startX + (zone.endX - zone.startX) / 2;
     const width = zone.endX - zone.startX;
+    const oceanTop = GROUND_Y - 40;
 
-    // Ocean below the flight path
-    const ocean = scene.add.graphics();
-    ocean.setDepth(-1);
-    // Deep ocean gradient
-    ocean.fillStyle(0x0D47A1, 0.6);
-    ocean.fillRect(zone.startX, GROUND_Y - 40, width, GAME_HEIGHT - GROUND_Y + 40);
-    // Wave highlights
-    ocean.lineStyle(1, 0x42A5F5, 0.15);
-    for (let w = 0; w < 12; w++) {
-        const wy = GROUND_Y - 20 + w * 15;
-        ocean.beginPath();
-        ocean.moveTo(zone.startX, wy);
-        for (let wx = zone.startX; wx <= zone.endX; wx += 40) {
-            ocean.lineTo(wx, wy + Math.sin((wx + w * 50) * 0.02) * 4);
+    // Moonlit ocean: deep gradient, wave streaks thinning toward the horizon, a glitter path.
+    if (!scene.textures.exists('ocean-night')) {
+        const W = 1024, H = 256;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#24406f');
+        g.addColorStop(0.12, '#173058');
+        g.addColorStop(1, '#050d1f');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        const r = new Phaser.Math.RandomDataGenerator(['ocean']);
+        for (let i = 0; i < 900; i++) {
+            const y = Math.pow(r.frac(), 1.7) * H;
+            const len = 4 + (y / H) * 40 * r.frac();
+            ctx.fillStyle = `rgba(150,190,255,${0.05 + 0.18 * (1 - y / H) * r.frac()})`;
+            ctx.fillRect(r.frac() * W, y, len, 1 + (y / H) * 1.5);
         }
-        ocean.strokePath();
-    }
-
-    // Static plane (decorative, the animated one is in Level2Scene)
-    const plane = scene.add.graphics();
-    plane.setDepth(-2);
-    plane.fillStyle(0xECEFF1);
-    plane.fillRoundedRect(cx - 70, 260, 140, 35, 15);
-    plane.fillStyle(0x64B5F6);
-    for (let w = 0; w < 8; w++) {
-        plane.fillCircle(cx - 50 + w * 14, 272, 4);
-    }
-    plane.fillStyle(0xB0BEC5);
-    plane.fillTriangle(cx - 20, 278, cx + 20, 278, cx, 330);
-    plane.fillStyle(0xB0BEC5);
-    plane.fillTriangle(cx + 55, 260, cx + 70, 260, cx + 65, 230);
-    plane.fillStyle(0xFF5722);
-    plane.fillTriangle(cx + 58, 255, cx + 68, 255, cx + 64, 235);
-    plane.fillStyle(0x78909C);
-    plane.fillEllipse(cx - 30, 295, 20, 10);
-    plane.fillEllipse(cx + 30, 295, 20, 10);
-
-    // Labels
-    const indiaLabel = scene.add.text(zone.startX + 100, 420, 'INDIA', {
-        fontFamily: 'Arial', fontSize: '24px', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
-    });
-    indiaLabel.setAlpha(0.5).setDepth(-1);
-
-    const usaLabel = scene.add.text(zone.endX - 200, 420, 'USA', {
-        fontFamily: 'Arial', fontSize: '24px', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
-    });
-    usaLabel.setAlpha(0.5).setDepth(-1);
-
-    // Dashed flight path arc
-    const path = scene.add.graphics();
-    path.setDepth(-3);
-    path.lineStyle(2, 0xFFFFFF, 0.3);
-    for (let d = 0; d < 20; d++) {
-        const dx = zone.startX + 100 + d * ((width - 200) / 20);
-        const dy = 380 - Math.sin(d / 20 * Math.PI) * 100;
-        if (d > 0) {
-            const pdx = zone.startX + 100 + (d - 1) * ((width - 200) / 20);
-            const pdy = 380 - Math.sin((d - 1) / 20 * Math.PI) * 100;
-            path.lineBetween(pdx, pdy, dx, dy);
+        for (let i = 0; i < 260; i++) {               // moon glitter
+            const y = Math.pow(r.frac(), 0.9) * H;
+            const spread = 18 + (y / H) * 90;
+            ctx.fillStyle = `rgba(255,244,214,${0.15 + 0.5 * r.frac() * (1 - y / H * 0.6)})`;
+            ctx.fillRect(W * 0.58 + (r.frac() * 2 - 1) * spread, y, 3 + (y / H) * 22 * r.frac(), 1 + (y / H) * 1.5);
         }
+        addCanvasTexture(scene, 'ocean-night', c);
+    }
+    scene.add.image(zone.startX - 40, oceanTop, 'ocean-night').setOrigin(0, 0)
+        .setDisplaySize(width + 80, GAME_HEIGHT - oceanTop).setDepth(-1);
+
+    // A glowing moon above the glitter path (slow parallax, like the sun in other zones).
+    if (!scene.textures.exists('moon-glow')) {
+        const c = document.createElement('canvas');
+        c.width = c.height = 256;
+        const ctx = c.getContext('2d');
+        const halo = ctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+        halo.addColorStop(0, 'rgba(255,246,220,0.55)');
+        halo.addColorStop(0.3, 'rgba(255,246,220,0.15)');
+        halo.addColorStop(1, 'rgba(255,246,220,0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(0, 0, 256, 256);
+        const disc = ctx.createRadialGradient(118, 118, 4, 128, 128, 30);
+        disc.addColorStop(0, '#fffdf3');
+        disc.addColorStop(1, '#e8e1cc');
+        ctx.fillStyle = disc;
+        ctx.beginPath();
+        ctx.arc(128, 128, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(180,170,150,0.35)';
+        for (const [x, y, rr] of [[118, 120, 6], [138, 134, 4.5], [124, 142, 3.5], [140, 116, 3]]) {
+            ctx.beginPath();
+            ctx.arc(x, y, rr, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        addCanvasTexture(scene, 'moon-glow', c);
+    }
+    const sf = 0.12, moonX = zone.startX + width * 0.62;
+    scene.add.image(moonX + (1 - sf) * (GAME_WIDTH / 2 - moonX), 110, 'moon-glow').setScale(0.75).setScrollFactor(sf, 1).setDepth(-18);
+
+    // City skylines with lit windows on both shores: India where we take off, New York ahead.
+    const city = (x0, x1, seed, landmark) => {
+        const g = scene.add.graphics().setDepth(-2);
+        const r = new Phaser.Math.RandomDataGenerator([seed]);
+        for (let x = x0; x < x1;) {
+            const bw = r.between(18, 34), bh = r.between(40, landmark === 'nyc' ? 150 : 90);
+            g.fillStyle(r.pick([0x1a2238, 0x202a44, 0x161d30]));
+            g.fillRect(x, oceanTop - bh, bw, bh + 8);
+            g.fillStyle(0xFFE9A8);
+            for (let wy = oceanTop - bh + 6; wy < oceanTop - 4; wy += 9)
+                for (let wx = x + 4; wx < x + bw - 4; wx += 7)
+                    if (r.frac() < 0.38) g.fillRect(wx, wy, 3, 4);
+            x += bw + r.between(2, 8);
+        }
+        if (landmark === 'nyc') {
+            // A slim spire for the skyline's tallest tower
+            const tx = x0 + (x1 - x0) * 0.55;
+            g.fillStyle(0x222c47);
+            g.fillRect(tx - 9, oceanTop - 205, 18, 205);
+            g.fillTriangle(tx - 9, oceanTop - 205, tx + 9, oceanTop - 205, tx, oceanTop - 238);
+            g.fillStyle(0xFFE9A8);
+            for (let wy = oceanTop - 196; wy < oceanTop - 10; wy += 10) g.fillRect(tx - 5, wy, 3, 5);
+        }
+    };
+    city(zone.startX - 40, zone.startX + 150, 'mumbai', 'india');
+    city(zone.endX - 230, zone.endX + 40, 'nyc', 'nyc');
+
+    // Labels on each shore
+    const label = (x, text) => scene.add.text(x, oceanTop - 18, text, {
+        fontFamily: 'Poppins, sans-serif', fontSize: '20px', color: '#ffffff', fontStyle: 'bold', letterSpacing: 4,
+    }).setOrigin(0.5, 1).setAlpha(0.8).setDepth(-1).setShadow(0, 2, 'rgba(0,0,0,0.6)', 6, false, true);
+    label(zone.startX + 230, 'INDIA');
+    label(zone.endX - 300, 'USA');
+
+    // Dotted route across the sky
+    const path = scene.add.graphics().setDepth(-3);
+    path.art = 'flat';
+    for (let d = 0; d <= 40; d++) {
+        const t = d / 40;
+        path.fillStyle(0xffffff, 0.28);
+        path.fillCircle(zone.startX + 140 + t * (width - 280), 380 - Math.sin(t * Math.PI) * 120, 1.6);
     }
 }
 

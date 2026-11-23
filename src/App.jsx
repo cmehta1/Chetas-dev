@@ -3,6 +3,7 @@ import PhaserGame from './game/PhaserGame';
 import HUD from './components/HUD/HUD';
 import Joystick from './components/HUD/Joystick';
 import EventBus from './game/EventBus';
+import { useGameEvent } from './hooks/useGameEvent';
 import { navigate, HOME_PATH } from './router';
 import './styles/hud.css';
 
@@ -13,6 +14,7 @@ function App() {
     const [isMobile, setIsMobile] = useState(false);
     const [gameEnded, setGameEnded] = useState(false);
     const [buildingZone, setBuildingZone] = useState(null);
+    const started = useGameEvent('level-changed', null) !== null;   // no controls on the title screen
 
     useEffect(() => {
         const check = () => {
@@ -66,7 +68,7 @@ function App() {
                 </svg>
             </button>
             <HUD />
-            {isMobile && !gameEnded && <Joystick />}
+            {isMobile && started && !gameEnded && <Joystick />}
             {buildingZone !== null && (
                 <Suspense fallback={null}>
                     <BuildingInterior zoneId={buildingZone} onClose={handleBuildingClose} />

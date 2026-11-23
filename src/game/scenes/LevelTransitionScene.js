@@ -3,6 +3,7 @@ import { GAME_WIDTH, GAME_HEIGHT, CANVAS_SCALE } from '../config/constants';
 import { getLevelConfig } from '../config/levelConfig';
 import { queueLevelArt, queueCharacterSheets, releaseOutgrownCharacters } from '../utils/renderedArt';
 import { ZONES } from '../config/constants';
+import { visibleWidth } from '../utils/CameraLead';
 
 export default class LevelTransitionScene extends Phaser.Scene {
     constructor() {
@@ -51,6 +52,10 @@ export default class LevelTransitionScene extends Phaser.Scene {
             fontSize: '16px',
             color: '#aaaaaa',
         }).setOrigin(0.5).setAlpha(0);
+
+        // Phones in portrait only see a narrow strip of the 16:9 canvas: shrink titles to fit it.
+        const room = visibleWidth() - 36;
+        [levelText, nameText, subText].forEach(t => { if (t.width > room) t.setScale(room / t.width); });
 
         // Animate in
         this.tweens.add({

@@ -28,6 +28,9 @@ export function paintTree(g, x, groundY, opts = {}) {
     const {
         height = 75, spread = 1, leaves = LEAVES.green, trunk = 0x5D4037, kind = 'round', seed = x,
     } = opts;
+    // Remember the parameters: the 3D art studio grows a real tree from them.
+    (g.treeSpecs ||= []).push({ x, groundY, height, spread, leaves, trunk, kind, seed });
+    g.art = 'tree';
     const rng = new Phaser.Math.RandomDataGenerator([`tree-${Math.round(seed)}`]);
     const s = spread;
     const wide = kind === 'banyan' ? 1.55 : kind === 'tall' ? 0.72 : 1;

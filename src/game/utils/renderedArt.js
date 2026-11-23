@@ -24,6 +24,10 @@ export function queueLevelArt(loaderScene, sceneKey) {
     const level = m?.scenes?.[sceneKey];
     if (!level) return 0;
     let n = 0;
+    if (sceneKey === 'Level2Scene' && m.plane && !loaderScene.textures.exists('art-plane')) {
+        loaderScene.load.image('art-plane', `${ART_ROOT}${m.plane.file}`);
+        n++;
+    }
     for (const [index, entry] of Object.entries(level)) {
         entry.tiles.forEach((t, k) => {
             const key = artTextureKey(sceneKey, index, k);
@@ -130,4 +134,17 @@ export function releaseLevelArt(scene) {
 /** Free character sheets for stages below `stage` (the character only grows up). */
 export function releaseOutgrownCharacters(scene, stage) {
     for (let s = 1; s < stage; s++) if (scene.textures.exists(characterKey(s))) scene.textures.remove(characterKey(s));
+}
+
+/**
+ * Warm the browser cache with a level's art and character sheets (plain fetches, no textures),
+ * so the level's own loader gets them instantly later without loading anything twice.
+ */
+export function prefetchLevelArt(scene, sceneKey, stages = []) {
+    const m = manifest(scene);
+    if (!m) return;
+    const files = [];
+    for (const entry of Object.values(m.scenes?.[sceneKey] || {})) entry.tiles.forEach(t => files.push(t.file));
+    for (const stage of stages) if (m.characters?.[stage]) files.push(m.characters[stage].file);
+    for (const f of files) fetch(`${ART_ROOT}${f}`, { priority: 'low' }).catch(() => {});
 }

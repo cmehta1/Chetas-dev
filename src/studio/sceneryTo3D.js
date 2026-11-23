@@ -102,26 +102,121 @@ export function parseShapes(buf) {
     return shapes;
 }
 
+const rgbOf = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
 const isFoliage = (hex) => {
-    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    const [r, g, b] = rgbOf(hex);
     return g > r * 1.05 && g > b * 1.15;
 };
 const isGlass = (hex) => {
-    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    const [r, g, b] = rgbOf(hex);
     return (b > 180 && b > r + 25 && g > 150) || (r > 235 && g > 225 && b > 150 && b < 215);   // sky-blue panes, lit cream panes
 };
 const isLitWindow = (hex) => {
-    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    const [r, g, b] = rgbOf(hex);
     return r > 235 && g > 215 && b < 215;
 };
+const isBrick = (hex) => {
+    const [r, g, b] = rgbOf(hex);
+    return r > 110 && r > g * 1.3 && r > b * 1.3 && g < 140;
+};
+
+/* ── Procedural surface textures (light, so they keep the shape's colour when multiplied) ── */
+
+const texCache = {};
+function canvasTexture(name, size, draw, repeat) {
+    if (texCache[name]) return texCache[name];
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    draw(c.getContext('2d'), size);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1 / repeat, 1 / repeat);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    texCache[name] = t;
+    return t;
+}
+function speckle(ctx, size, n, lo, hi, alpha) {
+    for (let i = 0; i < n; i++) {
+        const v = Math.round(lo + Math.random() * (hi - lo));
+        ctx.fillStyle = `rgba(${v},${v},${v},${alpha})`;
+        ctx.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random() * 2, 1 + Math.random() * 2);
+    }
+}
+const PLASTER = () => canvasTexture('plaster', 256, (ctx, n) => {
+    ctx.fillStyle = '#f3f3f3';
+    ctx.fillRect(0, 0, n, n);
+    for (let i = 0; i < 26; i++) {           // soft weathering blotches
+        const g = ctx.createRadialGradient(Math.random() * n, Math.random() * n, 0, Math.random() * n, Math.random() * n, 20 + Math.random() * 60);
+        g.addColorStop(0, `rgba(205,205,205,${0.12 + Math.random() * 0.12})`);
+        g.addColorStop(1, 'rgba(205,205,205,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, n, n);
+    }
+    speckle(ctx, n, 2600, 200, 255, 0.5);
+}, 60);
+const BRICK = () => canvasTexture('brick', 256, (ctx, n) => {
+    ctx.fillStyle = '#d9d2cc';                // mortar
+    ctx.fillRect(0, 0, n, n);
+    const bw = 32, bh = 14;
+    for (let row = 0; row * bh < n; row++) {
+        for (let col = -1; col * bw < n; col++) {
+            const x = col * bw + (row % 2 ? bw / 2 : 0), y = row * bh;
+            const v = 225 + Math.round(Math.random() * 30);
+            ctx.fillStyle = `rgb(${v},${v - 6},${v - 10})`;
+            ctx.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+        }
+    }
+    speckle(ctx, n, 1800, 170, 255, 0.35);
+}, 26);
+const ROOF = () => canvasTexture('roof', 128, (ctx, n) => {
+    ctx.fillStyle = '#efefef';
+    ctx.fillRect(0, 0, n, n);
+    for (let y = 0; y < n; y += 10) {
+        ctx.fillStyle = 'rgba(120,120,120,0.35)';
+        ctx.fillRect(0, y, n, 2);
+        for (let x = (y / 10) % 2 ? 0 : 8; x < n; x += 16) ctx.fillRect(x, y, 1.5, 10);
+    }
+    speckle(ctx, n, 500, 190, 255, 0.4);
+}, 22);
+
+/** A gradient sky (or night sky) as an environment, so glass and metal reflect the outdoors. */
+const envCache = {};
+export function skyEnvironment(renderer, night) {
+    const key = night ? 'night' : 'day';
+    if (envCache[key]) return envCache[key];
+    const scene = new THREE.Scene();
+    const geo = new THREE.SphereGeometry(100, 32, 16);
+    const top = new THREE.Color(night ? 0x0b1640 : 0x4f9be8), horizon = new THREE.Color(night ? 0x34406e : 0xdcecff), ground = new THREE.Color(night ? 0x0b0c12 : 0x6d6253);
+    const colors = [];
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const t = p.getY(i) / 100;
+        const c = t > 0 ? horizon.clone().lerp(top, Math.pow(t, 0.6)) : horizon.clone().lerp(ground, Math.min(1, -t * 4));
+        colors.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(night ? 3 : 6, 16, 8), new THREE.MeshBasicMaterial({ color: night ? 0x8899cc : 0xfff2d0 }));
+    sun.position.set(-50, 60, 50);
+    scene.add(sun);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    envCache[key] = pmrem.fromScene(scene, 0.02).texture;
+    pmrem.dispose();
+    return envCache[key];
+}
 
 /**
  * Build 3D geometry for a list of 2D shapes. Returns a Group plus the extents of the relief.
  * opts.flatAlpha: treat every shape as opaque (distant layers are faded as a whole later).
+ * opts.night: lit windows glow.
  */
 export function buildRelief(shapes, opts = {}) {
-    const { flatAlpha = false, minAlpha = 0.3, depthScale = 1, maxDepth = 24 } = opts;
+    const { flatAlpha = false, minAlpha = 0.3, depthScale = 1, maxDepth = 24, night = false, textured = true } = opts;
     const CELL = 4;
+    // Details stack forward from the facade, but only a little: the oblique camera shifts
+    // anything in front of the 2D plane, so deep stacks would drift off their spot.
+    const STEP = 0.45, FRONT_MAX = 3.2;
     const height = new Map();       // relief height-map: cell -> how far forward things already reach
     const cellKey = (cx, cy) => cx * 100003 + cy;
     const bucket = new Map();       // material key -> geometries
@@ -142,15 +237,27 @@ export function buildRelief(shapes, opts = {}) {
                 if ((height.get(k) ?? -1) < h) height.set(k, h);
             }
     };
-    const add = (geo, s, kind) => {
+    const stackFront = (under) => (under >= 0 ? Math.min(under + STEP, FRONT_MAX) : 0);
+
+    const add = (geo, s, surface, shadeBottom = 0) => {
         const alpha = flatAlpha ? 1 : s.alpha;
-        const glass = kind !== 'line' && isGlass(s.color) && (s.box[2] - s.box[0]) < 60;
-        const leafy = kind === 'circle' && isFoliage(s.color);
-        const key = `${s.color}|${alpha >= 0.95 ? 1 : alpha.toFixed(2)}|${glass ? 'g' : leafy ? 'l' : 's'}`;
-        if (!bucket.has(key)) bucket.set(key, { geos: [], color: s.color, alpha, glass, leafy });
+        const key = `${s.color}|${alpha >= 0.95 ? 1 : alpha.toFixed(2)}|${surface}`;
+        if (!bucket.has(key)) bucket.set(key, { geos: [], color: s.color, alpha, surface });
         const g = geo.index ? geo.toNonIndexed() : geo;
         g.clearGroups();
         for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+        // Soft occlusion: surfaces darken toward their own base (where they meet the ground or a ledge).
+        const p = g.attributes.position;
+        const col = new Float32Array(p.count * 3).fill(1);
+        if (shadeBottom > 0) {
+            const yBottom = -s.box[3], h = s.box[3] - s.box[1];
+            for (let k = 0; k < p.count; k++) {
+                const t = Math.min(1, Math.max(0, (p.getY(k) - yBottom) / Math.max(1, h * 0.55)));
+                const v = 1 - shadeBottom * (1 - t * t * (3 - 2 * t));
+                col[k * 3] = col[k * 3 + 1] = col[k * 3 + 2] = v;
+            }
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         bucket.get(key).geos.push(g);
     };
 
@@ -163,41 +270,51 @@ export function buildRelief(shapes, opts = {}) {
         let front, depth;
 
         if (s.kind === 'circle') {
-            const rz = s.r * 0.8;
-            front = under >= 0 ? under + s.r * 0.35 : 0;
-            depth = rz * 2;
             const leafy = isFoliage(s.color);
-            const geo = leafy ? new THREE.IcosahedronGeometry(s.r, s.r > 6 ? 3 : 2) : new THREE.SphereGeometry(s.r, 24, 16);
-            if (leafy) {
-                // Lumpy foliage: push vertices in and out a little.
-                const p = geo.attributes.position;
-                const v = new THREE.Vector3();
-                for (let k = 0; k < p.count; k++) {
-                    v.fromBufferAttribute(p, k);
-                    const n = Math.sin(v.x * 1.7 + s.x) * Math.sin(v.y * 1.9 + s.y) * Math.sin(v.z * 2.1);
-                    v.multiplyScalar(1 + 0.12 * n);
-                    p.setXYZ(k, v.x, v.y, v.z);
+            front = stackFront(under);
+            if (leafy || s.r < 4) {
+                // Leafy clumps and small knobs: (lumpy) spheres, flattened so they stay in place.
+                const rz = s.r * (leafy ? 0.55 : 0.6);
+                depth = rz * 2;
+                const geo = leafy ? new THREE.IcosahedronGeometry(s.r, s.r > 6 ? 3 : 2) : new THREE.SphereGeometry(s.r, 20, 12);
+                if (leafy) {
+                    const p = geo.attributes.position;
+                    const v = new THREE.Vector3();
+                    for (let k = 0; k < p.count; k++) {
+                        v.fromBufferAttribute(p, k);
+                        const n = Math.sin(v.x * 1.7 + s.x) * Math.sin(v.y * 1.9 + s.y) * Math.sin(v.z * 2.1);
+                        v.multiplyScalar(1 + 0.12 * n);
+                        p.setXYZ(k, v.x, v.y, v.z);
+                    }
+                    geo.computeVertexNormals();
                 }
-                geo.computeVertexNormals();
+                geo.scale(1, 1, rz / s.r);
+                geo.translate(s.x, -s.y, front - rz);
+                add(geo, s, leafy ? 'leaf' : 'plain');
+            } else {
+                // Discs (clock faces, emblems, signs): a rounded coin whose face sits on the facade.
+                depth = Math.min(6, Math.max(0.8, s.r * 0.35));
+                const bevel = Math.min(0.8, depth * 0.3);
+                const shape = new THREE.Shape().absarc(0, 0, s.r, 0, Math.PI * 2, false);
+                const geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.05, depth - bevel * 2), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 32 });
+                geo.translate(s.x, -s.y, front - depth + bevel);
+                add(geo, s, isGlass(s.color) ? 'glass' : 'plain');
             }
-            geo.scale(1, 1, 0.8);
-            geo.translate(s.x, -s.y, front - rz);
-            add(geo, s, 'circle');
         } else if (s.kind === 'line') {
             const dx = s.p1[0] - s.p0[0], dy = s.p1[1] - s.p0[1];
             const len = Math.hypot(dx, dy);
             if (len < 0.01) continue;
             const t = s.width;
-            front = under >= 0 ? under + 0.6 : 0;
+            front = stackFront(under);
             depth = Math.max(t, 0.8);
             const geo = new THREE.BoxGeometry(len + t, t, depth);
             geo.rotateZ(-Math.atan2(dy, dx));
             geo.translate((s.p0[0] + s.p1[0]) / 2, -(s.p0[1] + s.p1[1]) / 2, front - depth / 2);
-            add(geo, s, 'line');
+            add(geo, s, 'plain');
         } else {
             depth = Math.min(maxDepth, Math.max(0.8, minDim * 0.42 * depthScale));
             if (s.roof) depth = Math.min(maxDepth, Math.max(depth, w * 0.28));
-            front = under >= 0 ? under + Math.min(depth, 1.3) : 0;
+            front = stackFront(under);
             const pts = s.kind === 'rect'
                 ? [[s.x, s.y], [s.x + s.w, s.y], [s.x + s.w, s.y + s.h], [s.x, s.y + s.h]]
                 : s.pts;
@@ -208,26 +325,36 @@ export function buildRelief(shapes, opts = {}) {
                 bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 3,
             });
             geo.translate(0, 0, front - depth + bevel);
-            add(geo, s, 'solid');
+            const glass = isGlass(s.color) && w < 80;
+            const wall = !glass && w * h >= 1500 && minDim >= 25;
+            const surface = glass ? 'glass' : s.roof ? 'roof' : wall ? (isBrick(s.color) ? 'brick' : 'plaster') : 'plain';
+            add(geo, s, surface, wall ? 0.28 : surface === 'plain' && h > 20 ? 0.15 : 0);
         }
         raise(s.box, front);
         deepest = Math.max(deepest, depth - front);
     }
 
     const group = new THREE.Group();
-    for (const { geos, color, alpha, glass, leafy } of bucket.values()) {
+    for (const { geos, color, alpha, surface } of bucket.values()) {
         const merged = mergeGeometries(geos, false);
         geos.forEach(g => g.dispose());
         if (!merged) continue;
+        const glass = surface === 'glass';
         const mat = new THREE.MeshStandardMaterial({
             color: new THREE.Color(color),
-            roughness: glass ? 0.18 : leafy ? 0.85 : 0.72,
-            metalness: glass ? 0.25 : 0,
+            vertexColors: true,
+            roughness: glass ? 0.06 : surface === 'leaf' ? 0.85 : surface === 'roof' ? 0.65 : 0.78,
+            metalness: glass ? 0.55 : 0,
             transparent: alpha < 0.95,
             opacity: alpha,
-            envMapIntensity: glass ? 1.4 : 0.8,
+            envMapIntensity: glass ? 1.6 : 0.7,
         });
-        if (glass && isLitWindow(color)) { mat.emissive = new THREE.Color(color); mat.emissiveIntensity = 0.12; }
+        if (textured) {
+            if (surface === 'plaster') { mat.map = PLASTER(); mat.bumpMap = PLASTER(); mat.bumpScale = 0.6; }
+            if (surface === 'brick') { mat.map = BRICK(); mat.bumpMap = BRICK(); mat.bumpScale = 1.4; }
+            if (surface === 'roof') { mat.map = ROOF(); mat.bumpMap = ROOF(); mat.bumpScale = 1; }
+        }
+        if (glass && isLitWindow(color)) { mat.emissive = new THREE.Color(color); mat.emissiveIntensity = night ? 0.9 : 0.08; }
         const mesh = new THREE.Mesh(merged, mat);
         mesh.castShadow = !mat.transparent;
         mesh.receiveShadow = true;
@@ -395,36 +522,62 @@ export function renderRegion(scene, lights, region, res, ss = 2) {
     return out;
 }
 
-/** Soft cumulus clouds: each 2D cloud blob becomes a cluster of puffs, flat underneath. */
+/**
+ * Cumulus clouds: each 2D cloud blob becomes a heap of lumpy puffs in three tiers (a broad base,
+ * a middle, a few towering tops) with a flat underside, lit by the sun so they self-shadow.
+ */
 export function buildClouds(shapes, { night = false } = {}) {
     const group = new THREE.Group();
     const mat = night
-        ? new THREE.MeshStandardMaterial({ color: 0x6a7aa8, roughness: 1, emissive: 0x1c2848, emissiveIntensity: 0.4 })
-        : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xdfe8f5, emissiveIntensity: 0.18 });
+        ? new THREE.MeshStandardMaterial({ color: 0xa7adbd, roughness: 1, emissive: 0x262b3a, emissiveIntensity: 0.6 })
+        : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xd9e2f0, emissiveIntensity: 0.16 });
     const geos = [];
+    let seed = 1;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const puff = (x, y, z, r, baseY) => {
+        const g = new THREE.IcosahedronGeometry(r, 4);
+        const p = g.attributes.position;
+        const v = new THREE.Vector3();
+        const ph = rand() * 10;
+        for (let k = 0; k < p.count; k++) {
+            v.fromBufferAttribute(p, k);
+            // Gentle billows, scaled to the puff so small puffs don't crumple.
+            const f = 2.2 / r;
+            const n = Math.sin(v.x * f + ph) * Math.sin(v.y * f * 1.1 + ph * 1.3) * Math.sin(v.z * f * 0.9 + ph * 0.7);
+            v.multiplyScalar(1 + 0.05 * n);
+            v.x += x; v.y += y; v.z += z;
+            if (v.y < baseY) v.y = baseY + (v.y - baseY) * 0.08;      // flat underside
+            p.setXYZ(k, v.x, v.y, v.z);
+        }
+        g.computeVertexNormals();
+        geos.push(g.toNonIndexed());
+        g.dispose();
+    };
     for (const s of shapes) {
         const [x0, y0, x1, y1] = s.box;
-        const w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-        const n = Math.max(4, Math.round(w / Math.max(6, h * 0.6)));
-        for (let k = 0; k < n; k++) {
-            const t = n === 1 ? 0.5 : k / (n - 1);
-            const bulge = Math.sin(t * Math.PI);                    // bigger puffs in the middle
-            const r = h * (0.38 + 0.32 * bulge) * (0.85 + 0.3 * Math.abs(Math.sin(k * 12.9898 + cx)));
-            const px = x0 + w * (0.12 + 0.76 * t);
-            const py = cy + h * 0.25 - r * 0.55 * bulge;
-            const g = new THREE.IcosahedronGeometry(r, 3);
-            g.scale(1, 0.8, 0.7);
-            g.translate(px, -py, -r * 0.7);
-            geos.push(g.toNonIndexed());
-            g.dispose();
+        seed = Math.abs(Math.round(x0 * 31 + y0 * 17)) % 2147483646 + 1;
+        const w = x1 - x0, h = y1 - y0, cy = (y0 + y1) / 2;
+        const baseY = -(cy + h * 0.32);                      // 3D y is up
+        const H = Math.max(h, w * 0.32);
+        // Base tier: a row of broad puffs.
+        const nb = Math.max(4, Math.round(w / (H * 0.55)));
+        for (let k = 0; k < nb; k++) {
+            const t = nb === 1 ? 0.5 : k / (nb - 1);
+            const r = H * (0.34 + 0.12 * Math.sin(t * Math.PI)) * (0.85 + rand() * 0.3);
+            puff(x0 + w * (0.1 + 0.8 * t), baseY + r * 0.55, -H * 0.4 + (rand() - 0.5) * H * 0.3, r, baseY);
         }
-        // A flat base so the cloud sits on a level underside.
-        const base = new THREE.CapsuleGeometry(h * 0.32, w * 0.62, 6, 16);
-        base.rotateZ(Math.PI / 2);
-        base.scale(1, 0.55, 0.6);
-        base.translate(cx, -(cy + h * 0.18), -h * 0.3);
-        geos.push(base.toNonIndexed());
-        base.dispose();
+        // Middle tier and towering tops, concentrated toward the middle.
+        const nm = Math.max(2, Math.round(nb * 0.6));
+        for (let k = 0; k < nm; k++) {
+            const t = 0.2 + 0.6 * (nm === 1 ? 0.5 : k / (nm - 1));
+            const r = H * (0.3 + 0.12 * Math.sin(t * Math.PI)) * (0.85 + rand() * 0.3);
+            puff(x0 + w * t + (rand() - 0.5) * H * 0.3, baseY + H * 0.48 + r * 0.3, -H * 0.45, r, baseY);
+        }
+        const nt = 1 + Math.round(rand() * 2);
+        for (let k = 0; k < nt; k++) {
+            const r = H * (0.22 + rand() * 0.1);
+            puff(x0 + w * (0.35 + rand() * 0.3), baseY + H * 0.85 + r * 0.2, -H * 0.5, r, baseY);
+        }
     }
     if (!geos.length) return group;
     geos.forEach(g => { g.clearGroups(); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); });
@@ -432,7 +585,7 @@ export function buildClouds(shapes, { night = false } = {}) {
     geos.forEach(g => g.dispose());
     const mesh = new THREE.Mesh(merged, mat);
     mesh.frustumCulled = false;
-    mesh.receiveShadow = true;
+    mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     return group;
 }

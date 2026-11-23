@@ -4,7 +4,9 @@ import { ZONES } from '../game/config/constants';
 import { applyRenderedArt, artGraphics } from '../game/utils/renderedArt';
 import { bakeStaticGraphics } from '../game/utils/bakeGraphics';
 import { renderCharacterSheet } from './characterSheets';
-import { parseShapes, buildRelief, buildMountains, buildClouds, makeLights, renderRegion, getRenderer, OBLIQUE } from './sceneryTo3D';
+import { buildTree } from './trees3D';
+import { renderAirliner } from './airliner';
+import { parseShapes, buildRelief, buildMountains, buildClouds, skyEnvironment, makeLights, renderRegion, getRenderer, OBLIQUE } from './sceneryTo3D';
 
 /* Dev-only art studio, loaded by the game page with ?studio. scripts/render-art.mjs drives it:
    it starts each level, then asks for every static Graphics object to be rendered in 3D and
@@ -60,7 +62,7 @@ async function renderGraphics(game, sceneKey, index) {
 
     const parallax = meta.sf < 0.9;
     const three = new THREE.Scene();
-    let content, deepest = 0, layerAlpha = 1, res = 2, blur = 0;
+    let content, deepest = 0, layerAlpha = 1, res = 2, blur = 0, extraBoxes = null;
     // Pick lighting for where this layer sits in the world. Parallax layers are drawn in world
     // coordinates around their zone and then offset (g.x), so use the drawing's own coordinates.
     const xs = shapes.map(s => (s.box[0] + s.box[2]) / 2 + (parallax ? 0 : g.x)).sort((a, b) => a - b);
@@ -81,15 +83,31 @@ async function renderGraphics(game, sceneKey, index) {
         deepest = 220;
         res = 1.1;
         blur = 0.6;
+    } else if (g.treeSpecs) {
+        // Trees: grown in 3D from their specs rather than converted shape by shape.
+        content = new THREE.Group();
+        extraBoxes = [];
+        for (const spec of g.treeSpecs) {
+            const t = buildTree(spec, parallax ? 0.45 : 1);
+            content.add(t.group);
+            extraBoxes.push(t.box);
+            deepest = Math.max(deepest, t.depth);
+        }
+        if (parallax) {
+            const alphas = shapes.map(s => s.alpha).sort((a, b) => a - b);
+            layerAlpha = Math.min(1, alphas[Math.floor(alphas.length / 2)] * 1.4);
+            res = Math.max(0.9, 0.9 + meta.sf * 1.4);
+            blur = meta.sf < 0.5 ? (0.5 - meta.sf) * 1.6 : 0;
+        }
     } else if (isCloud(shapes, meta)) {
         content = buildClouds(shapes, { night });
         const alphas = shapes.map(s => s.alpha).sort((a, b) => a - b);
-        layerAlpha = Math.min(1, alphas[Math.floor(alphas.length / 2)] * 1.25);
-        deepest = 30;
+        layerAlpha = Math.min(1, alphas[Math.floor(alphas.length / 2)] * 1.6 + 0.15);
+        deepest = 70;
         res = 1.2;
-        blur = parallax ? 0.5 : 0;
+        blur = parallax ? 1.1 : 0.7;      // clouds are soft-edged
     } else {
-        const relief = buildRelief(shapes, { flatAlpha: parallax, depthScale: parallax ? 0.7 : 1 });
+        const relief = buildRelief(shapes, { flatAlpha: parallax, depthScale: parallax ? 0.7 : 1, night });
         content = relief.group;
         deepest = relief.deepest;
         if (parallax) {
@@ -100,13 +118,14 @@ async function renderGraphics(game, sceneKey, index) {
         }
     }
     three.add(content);
-    const lights = makeLights(three, { night, env: await environment() });
+    // Outdoor light: a sky environment for reflections, plus sun and sky fill.
+    const lights = makeLights(three, { night, env: skyEnvironment(getRenderer(), night) });
 
     // Bounds of the 2D content, grown up and to the right by the visible depth.
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
-    for (const s of shapes) {
-        bx0 = Math.min(bx0, s.box[0]); by0 = Math.min(by0, s.box[1]);
-        bx1 = Math.max(bx1, s.box[2]); by1 = Math.max(by1, s.box[3]);
+    for (const b of extraBoxes || shapes.map(sh => sh.box)) {
+        bx0 = Math.min(bx0, b[0]); by0 = Math.min(by0, b[1]);
+        bx1 = Math.max(bx1, b[2]); by1 = Math.max(by1, b[3]);
     }
     const pad = 3;
     bx0 -= pad; by1 += pad;
@@ -198,6 +217,10 @@ export function installStudio() {
         list: (sceneKey) => sceneGraphics(live().scene.getScene(sceneKey)).map(describe),
         render: (sceneKey, index) => renderGraphics(live(), sceneKey, index),
         preview: (sceneKey, only) => preview(live(), sceneKey, only),
+        airplane: () => {
+            const c = renderAirliner();
+            return { data: c.toDataURL('image/webp', 0.9), w: c.width, h: c.height };
+        },
         character: async (stage) => {
             const sheet = await renderCharacterSheet(stage, await environment());
             return { ...sheet, canvas: undefined, data: sheet.canvas.toDataURL('image/webp', 0.9) };

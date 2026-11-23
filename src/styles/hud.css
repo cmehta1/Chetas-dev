@@ -423,10 +423,14 @@
 .minimap-level-tag {
     position: absolute;
     top: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
     color: #FFD700;
     font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.5px;
+    line-height: 1;
     opacity: 0.7;
 }
 

@@ -9,6 +9,8 @@ import ProjectsPanel from './ProjectsPanel';
 
 export default function HUD() {
     const gameEnded = useGameEvent('game-ended', false);
+    // Stay out of the way on the title screen: show once the first level has started.
+    const started = useGameEvent('level-changed', null) !== null;
     const [isMobile, setIsMobile] = useState(false);
     const [showSkills, setShowSkills] = useState(false);
     const [showProjects, setShowProjects] = useState(false);
@@ -40,7 +42,7 @@ export default function HUD() {
     return (
         <>
             <div className="chetas-watermark">Chetas</div>
-            {!gameEnded && (
+            {started && !gameEnded && (
                 <div className="hud-overlay">
                     <div className="hud-top">
                         <YearCounter />

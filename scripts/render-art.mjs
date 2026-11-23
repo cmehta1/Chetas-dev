@@ -115,6 +115,13 @@ try {
         console.log(`${key}: ${Object.keys(entries).length} objects in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     }
 
+    if (process.argv.includes('--plane') || LEVELS.includes(2)) {
+        const plane = await run('window.__studio.airplane()');
+        bytes += save('plane.webp', plane.data);
+        manifest.plane = { file: 'plane.webp', w: plane.w, h: plane.h };
+        console.log('airliner rendered');
+    }
+
     for (const stage of STAGES) {
         const sheet = await run(`window.__studio.character(${stage})`);
         const file = `character/stage${stage}.webp`;

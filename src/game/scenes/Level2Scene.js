@@ -10,6 +10,7 @@ import { createCharacter, createParachuteCharacter, animateWalk } from '../utils
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
 import { startCameraFollow, updateCameraLead, keepInView, visibleWidth } from '../utils/CameraLead';
 import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
+import { addCanvasTexture } from '../utils/bakeGraphics';
 
 /**
  * Level 2: Engineering + Flight (Zones 2-3)
@@ -308,32 +309,73 @@ export default class Level2Scene extends Phaser.Scene {
 
     createFlightElements() {
         const fz = ZONES[3];
-        this.airplane = this.add.container(fz.startX + 50, 350);
-        this.airplane.setDepth(8);
-        this.airplane.setVisible(false);
+        this.airplane = this.add.container(fz.startX + 50, 350).setDepth(8).setVisible(false);
+        if (this.textures.exists('art-plane')) {
+            // The 3D-rendered A380 (scripts/render-art.mjs), about 200 units nose to tail.
+            this.airplane.add(this.add.image(0, 0, 'art-plane').setScale(0.39));
+        } else {
+            // Drawn fallback, facing right.
+            const ag = this.add.graphics();
+            ag.fillStyle(0xECEFF1);
+            ag.fillRoundedRect(-60, -15, 120, 30, 12);
+            ag.fillStyle(0x64B5F6);
+            for (let w = 0; w < 7; w++) ag.fillCircle(-40 + w * 12, -5, 3.5);
+            ag.fillStyle(0xB0BEC5);
+            ag.fillTriangle(-15, 15, 15, 15, 0, 50);
+            ag.fillTriangle(48, -15, 60, -15, 56, -38);
+            ag.fillStyle(0xFF5722);
+            ag.fillTriangle(50, -18, 58, -18, 55, -34);
+            ag.fillStyle(0x78909C);
+            ag.fillEllipse(-25, 22, 16, 8);
+            ag.fillEllipse(25, 22, 16, 8);
+            ag.setScale(-1, 1);
+            this.airplane.add(ag);
+        }
+        this.makeFlightTextures();
+    }
 
-        const ag = this.add.graphics();
-        ag.fillStyle(0xECEFF1);
-        ag.fillRoundedRect(-60, -15, 120, 30, 12);
-        ag.fillStyle(0x64B5F6);
-        for (let w = 0; w < 7; w++) ag.fillCircle(-40 + w * 12, -5, 3.5);
-        ag.fillStyle(0xB0BEC5);
-        ag.fillTriangle(-15, 15, 15, 15, 0, 50);
-        ag.fillStyle(0xB0BEC5);
-        ag.fillTriangle(48, -15, 60, -15, 56, -38);
-        ag.fillStyle(0xFF5722);
-        ag.fillTriangle(50, -18, 58, -18, 55, -34);
-        ag.fillStyle(0x78909C);
-        ag.fillEllipse(-25, 22, 16, 8);
-        ag.fillEllipse(25, 22, 16, 8);
-        this.airplane.add(ag);
-
-        const miniChar = this.add.graphics();
-        miniChar.fillStyle(0xD4A574);
-        miniChar.fillCircle(-28, -6, 4);
-        miniChar.fillStyle(0x1A1A1A);
-        miniChar.fillEllipse(-28, -9, 10, 5);
-        this.airplane.add(miniChar);
+    /** Soft puff for contrails, and a fluffy cloud for the clouds that rush past in flight. */
+    makeFlightTextures() {
+        if (!this.textures.exists('contrail-puff')) {
+            const c = document.createElement('canvas');
+            c.width = c.height = 64;
+            const ctx = c.getContext('2d');
+            const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            g.addColorStop(0, 'rgba(255,255,255,0.9)');
+            g.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 64, 64);
+            addCanvasTexture(this, 'contrail-puff', c);
+        }
+        if (!this.textures.exists('flight-cloud')) {
+            const c = document.createElement('canvas');
+            c.width = 320;
+            c.height = 150;
+            const ctx = c.getContext('2d');
+            const rng = new Phaser.Math.RandomDataGenerator(['flight-cloud']);
+            const puffs = [];
+            for (let i = 0; i < 14; i++) {
+                const t = i / 13;
+                puffs.push([40 + t * 240 + rng.between(-10, 10), 98 - Math.sin(t * Math.PI) * 38 + rng.between(-8, 8), 24 + Math.sin(t * Math.PI) * 26 + rng.between(-4, 6)]);
+            }
+            for (const [x, y, r] of puffs) {          // soft shadowed underside
+                const g = ctx.createRadialGradient(x, y + r * 0.3, 0, x, y + r * 0.3, r);
+                g.addColorStop(0, 'rgba(150,165,200,0.55)');
+                g.addColorStop(1, 'rgba(150,165,200,0)');
+                ctx.fillStyle = g;
+                ctx.fillRect(x - r, y - r, r * 2, r * 2.4);
+            }
+            for (const [x, y, r] of puffs) {          // bright tops
+                const g = ctx.createRadialGradient(x - r * 0.25, y - r * 0.35, 0, x, y, r);
+                g.addColorStop(0, 'rgba(255,255,255,0.95)');
+                g.addColorStop(0.65, 'rgba(236,241,252,0.75)');
+                g.addColorStop(1, 'rgba(236,241,252,0)');
+                ctx.fillStyle = g;
+                ctx.fillRect(x - r, y - r, r * 2, r * 2);
+            }
+            addCanvasTexture(this, 'flight-cloud', c);
+        }
     }
 
     createPlayer() {
@@ -419,33 +461,72 @@ export default class Level2Scene extends Phaser.Scene {
         this.playerVisual.setVisible(false);
         this.player.body.setVelocity(0, 0);
         this.player.body.setAllowGravity(false);
+        const cam = this.cameras.main;
+        cam.stopFollow();
 
-        this.airplane.setVisible(true);
-        this.airplane.x = fz.startX + 50;
-        this.airplane.y = 320;
-        this.cameras.main.stopFollow();
+        // Take off from the Indian coast, climb, cruise over the ocean, descend toward New York.
+        const plane = this.airplane;
+        const x0 = fz.startX + 40, x1 = fz.endX - 90;
+        const yTakeoff = 470, yCruise = 262, yLand = 400;
+        plane.setVisible(true).setPosition(x0, yTakeoff).setRotation(0).setScale(0.7);
+        this.tweens.add({ targets: plane, scale: 1, duration: 1800, ease: 'Sine.easeOut' });
 
-        const endX = fz.endX - 50;
+        // Contrails streaming from the engines
+        const trail = this.add.particles(0, 0, 'contrail-puff', {
+            lifespan: 1700, speedX: { min: -30, max: -10 }, speedY: { min: -5, max: 5 },
+            scale: { start: 0.22, end: 1.2 }, alpha: { start: 0.45, end: 0 }, frequency: 20, emitting: false,
+        }).setDepth(7);
+        trail.startFollow(plane, -18, 22);
 
+        // Clouds at different depths rush past: near ones faster than the plane, far ones slower.
+        const clouds = [];
+        const startScroll = cam.scrollX;
+        const vw = visibleWidth();
+        const rng = new Phaser.Math.RandomDataGenerator(['flight']);
+        for (let i = 0; i < 12; i++) {
+            const near = i % 3 === 0;
+            const sf = near ? rng.realInRange(1.35, 1.6) : rng.realInRange(0.55, 0.85);
+            // Position so the cloud starts at screen offset `dx` from the view centre (see Camera maths).
+            const dx = rng.realInRange(-vw * 0.4, (fz.endX - fz.startX) * sf * 0.95);
+            const cloud = this.add.image(dx + sf * startScroll + cam.width / 2, near ? rng.between(120, 520) : rng.between(80, 360), 'flight-cloud')
+                .setScrollFactor(sf, 1).setDepth(near ? 9 : 6)
+                .setScale(near ? rng.realInRange(0.9, 1.5) : rng.realInRange(0.45, 0.8))
+                .setAlpha(near ? 0.8 : 0.55).setTint(0xb4c2e6);
+            clouds.push(cloud);
+        }
+
+        const path = { t: 0 };
+        let prevX = x0, prevY = yTakeoff;
         this.tweens.add({
-            targets: this.airplane,
-            x: endX,
-            y: { value: 280, duration: 600, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' },
-            duration: 3000,
-            ease: 'Sine.easeInOut',
+            targets: path,
+            t: 1,
+            duration: 6800,
+            ease: 'Linear',
             onUpdate: () => {
+                const t = path.t;
+                const x = Phaser.Math.Linear(x0, x1, Phaser.Math.Easing.Sine.InOut(t));
+                let y;
+                if (t < 0.3) y = Phaser.Math.Linear(yTakeoff, yCruise, Phaser.Math.Easing.Cubic.Out(t / 0.3));
+                else if (t < 0.7) y = yCruise + Math.sin((t - 0.3) * 20) * 5;
+                else y = Phaser.Math.Linear(yCruise + Math.sin(8) * 5, yLand, Phaser.Math.Easing.Sine.InOut((t - 0.7) / 0.3));
+                // Pitch with the climb and descent, smoothed.
+                const pitch = Phaser.Math.Clamp(Math.atan2(y - prevY, Math.max(0.4, x - prevX)), -0.3, 0.22);
+                plane.rotation += (pitch - plane.rotation) * 0.12;
+                plane.setPosition(x, y);
+                prevX = x; prevY = y;
+                trail.emitting = t > 0.03 && t < 0.88;
                 // Keep the plane a little left of centre on every screen size.
-                const cam = this.cameras.main;
-                cam.scrollX = this.airplane.x + visibleWidth() * 0.12 - cam.width / 2;
+                cam.scrollX = x + vw * 0.12 - cam.width / 2;
             },
             onComplete: () => {
-                this.airplane.setVisible(false);
+                trail.stop();
                 this.flightCompleted = true;
                 this.inFlightCutscene = false;
 
                 // Transition to next level
                 this.cameras.main.fadeOut(800, 0, 0, 0);
                 this.cameras.main.once('camerafadeoutcomplete', () => {
+                    clouds.forEach(c => c.destroy());
                     this.scene.start('LevelTransition', {
                         levelId: 3,
                         collectedKeys: this.collectedKeys,

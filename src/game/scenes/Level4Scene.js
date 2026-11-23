@@ -395,118 +395,80 @@ export default class Level4Scene extends Phaser.Scene {
                 g.strokePath();
 
             } else if (zone.id === 7) {
-                // ===== ORACLE HEALTH =====
+                // ===== ORACLE HEALTH: a modern glass HQ =====
                 h = 340;
                 const ow = w + 80;
+                const RED = 0xC74634;          // Oracle red
+                const FRAME = 0x2E3B4E;        // dark steel mullions
+                const GLASS = 0x9CC7EE;        // sky-reflecting glass
+                const LIT = 0xFFF1C2;          // offices with the lights on
 
-                // Base podium (2-story plinth)
-                const podH = 80;
-                g.fillStyle(0x37474F);
+                // Podium: granite base with a tall glass lobby
+                const podH = 86;
+                g.fillStyle(0x4A5563);
                 g.fillRect(bx - ow / 2, groundY - podH, ow, podH);
-                // Podium stone texture
-                g.lineStyle(0.4, 0x263238, 0.3);
-                for (let r = 0; r < 5; r++) {
-                    g.lineBetween(bx - ow / 2, groundY - podH + r * 16, bx + ow / 2, groundY - podH + r * 16);
-                }
-                // Podium windows
-                for (let c = 0; c < 9; c++) {
-                    const wx = bx - ow / 2 + 18 + c * (ow - 36) / 9;
-                    g.fillStyle(0x455A64, 0.6);
-                    g.fillRect(wx, groundY - podH + 10, 28, 24);
-                    g.fillStyle(0xFFCC80, 0.3);
-                    g.fillRect(wx + 2, groundY - podH + 12, 24, 20);
+                g.fillStyle(0x3B4451);
+                g.fillRect(bx - ow / 2, groundY - 10, ow, 10);
+                for (let c = 0; c < 8; c++) {
+                    const wx = bx - ow / 2 + 14 + c * (ow - 28) / 8;
+                    if (Math.abs(wx + 18 - bx) < 52) continue;            // the entrance goes here
+                    g.fillStyle(FRAME);
+                    g.fillRect(wx - 2, groundY - podH + 12, 40, 58);
+                    g.fillStyle(c % 3 === 1 ? LIT : GLASS);
+                    g.fillRect(wx, groundY - podH + 14, 36, 54);
                 }
 
-                // Main tower — dark glass with subtle blue tint
-                const twrW = ow - 60;
+                // Tower: glass curtain wall in a steel frame
+                const twrW = ow - 70;
                 const twrH = h - podH;
-                g.fillStyle(0x1B2631);
-                g.fillRect(bx - twrW / 2, groundY - h, twrW, twrH);
-
-                // Red vertical accent pillars at edges
-                g.fillStyle(0xC62828);
-                g.fillRect(bx - twrW / 2, groundY - h, 8, twrH);
-                g.fillRect(bx + twrW / 2 - 8, groundY - h, 8, twrH);
-                // Center red accent stripe
-                g.fillStyle(0xC62828, 0.4);
-                g.fillRect(bx - 2, groundY - h, 4, twrH);
-
-                // Window grid — two halves separated by center stripe
-                const halfCols = 4, oRows = 10;
-                const oWinW2 = (twrW / 2 - 24) / halfCols - 3;
-                const oWinH2 = (twrH - 50) / oRows - 3;
-                for (let r = 0; r < oRows; r++) {
-                    for (let c = 0; c < halfCols; c++) {
-                        // Left half
-                        const lwx = bx - twrW / 2 + 16 + c * ((twrW / 2 - 24) / halfCols);
-                        const wy = groundY - h + 20 + r * ((twrH - 50) / oRows);
-                        g.fillStyle(0x90CAF9, 0.2);
-                        g.fillRect(lwx, wy, oWinW2, oWinH2);
-                        g.lineStyle(0.5, 0x263238);
-                        g.strokeRect(lwx, wy, oWinW2, oWinH2);
-                        // Right half
-                        const rwx = bx + 8 + c * ((twrW / 2 - 24) / halfCols);
-                        g.fillStyle(0x90CAF9, 0.2);
-                        g.fillRect(rwx, wy, oWinW2, oWinH2);
-                        g.lineStyle(0.5, 0x263238);
-                        g.strokeRect(rwx, wy, oWinW2, oWinH2);
+                const top = groundY - h;
+                g.fillStyle(FRAME);
+                g.fillRect(bx - twrW / 2, top, twrW, twrH);
+                const cols = 9, rows = 12;
+                const cw = (twrW - 24) / cols, rh = (twrH - 56) / rows;
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        if (c === 4) continue;                                 // central red fin
+                        const lit = ((r * 7 + c * 13) % 9) < 3;                // a few offices lit
+                        g.fillStyle(lit ? LIT : GLASS);
+                        g.fillRect(bx - twrW / 2 + 12 + c * cw + 1.5, top + 46 + r * rh + 1.5, cw - 3, rh - 3);
                     }
                 }
+                // Red fins: tower edges and centre
+                g.fillStyle(RED);
+                g.fillRect(bx - twrW / 2 - 6, top - 6, 12, twrH + 6);
+                g.fillRect(bx + twrW / 2 - 6, top - 6, 12, twrH + 6);
+                g.fillRect(bx - 7, top + 46, 14, twrH - 46);
 
-                // Roof crown — stepped
-                g.fillStyle(0x1B2631);
-                g.fillRect(bx - twrW / 2 - 4, groundY - h - 5, twrW + 8, 8);
-                g.fillStyle(0xC62828);
-                g.fillRect(bx - twrW / 2 - 4, groundY - h - 2, twrW + 8, 3);
-                // Upper crown step
-                g.fillStyle(0x263238);
-                g.fillRect(bx - 50, groundY - h - 18, 100, 14);
-                g.fillStyle(0xC62828);
-                g.fillRect(bx - 50, groundY - h - 19, 100, 2);
-                // Spire
-                g.fillStyle(0x37474F);
-                g.fillRect(bx - 3, groundY - h - 18, 6, -25);
-                g.fillStyle(0xFF1744);
-                g.fillCircle(bx, groundY - h - 45, 4);
-                // Glow around beacon
-                g.fillStyle(0xFF1744, 0.2);
-                g.fillCircle(bx, groundY - h - 45, 8);
+                // Crown: dark band with a red ORACLE badge
+                g.fillStyle(0x1E2733);
+                g.fillRect(bx - twrW / 2, top, twrW, 42);
+                g.fillStyle(RED);
+                g.fillRoundedRect(bx - 56, top + 8, 112, 26, 13);
+                // Roof cap and mast with a red beacon
+                g.fillStyle(0x3B4451);
+                g.fillRect(bx - twrW / 2 - 8, top - 10, twrW + 16, 6);
+                g.fillStyle(0x546070);
+                g.fillRect(bx - 40, top - 26, 80, 16);
+                g.fillRect(bx - 2, top - 64, 4, 40);
+                g.fillStyle(0xFF5252);
+                g.fillCircle(bx, top - 66, 3.5);
 
-                // Grand entrance — revolving door style
-                const oeW = 80, oeH = 70;
-                g.fillStyle(0x1B2631);
-                g.fillRect(bx - oeW / 2, groundY - podH - oeH, oeW, oeH + podH);
-                // Glass revolving door (circle)
-                g.fillStyle(0x263238);
-                g.fillCircle(bx, groundY - 36, 28);
-                g.fillStyle(0x90CAF9, 0.3);
-                g.fillCircle(bx, groundY - 36, 26);
-                // Door vanes
-                g.lineStyle(1.5, 0xC62828);
-                g.lineBetween(bx, groundY - 62, bx, groundY - 10);
-                g.lineBetween(bx - 26, groundY - 36, bx + 26, groundY - 36);
-                // Side panels
-                g.fillStyle(0x90CAF9, 0.2);
-                g.fillRect(bx - oeW / 2 + 4, groundY - podH - oeH + 8, 16, oeH + podH - 16);
-                g.fillRect(bx + oeW / 2 - 20, groundY - podH - oeH + 8, 16, oeH + podH - 16);
-                // Red canopy
-                g.fillStyle(0xC62828);
-                g.fillRect(bx - oeW / 2 - 12, groundY - podH - oeH - 4, oeW + 24, 6);
+                // Entrance: glass doors under a red canopy, steps in front
+                const oeW = 96, oeH = 62;
+                g.fillStyle(FRAME);
+                g.fillRect(bx - oeW / 2, groundY - oeH, oeW, oeH);
+                g.fillStyle(GLASS);
+                for (let d = 0; d < 4; d++) g.fillRect(bx - oeW / 2 + 5 + d * 22.5, groundY - oeH + 6, 19, oeH - 10);
+                g.fillStyle(RED);
+                g.fillRect(bx - oeW / 2 - 16, groundY - oeH - 8, oeW + 32, 8);
+                g.fillStyle(0x9AA3AE);
+                for (let st = 0; st < 3; st++) g.fillRect(bx - oeW / 2 - 6 - st * 6, groundY - 3 - st * 3, oeW + 12 + st * 12, 3);
 
-                // Oracle logo — red "O" with inner cutout
-                const logoY = groundY - h + 40;
-                g.fillStyle(0xC62828);
-                g.fillCircle(bx, logoY, 22);
-                g.fillStyle(0x1B2631);
-                g.fillCircle(bx, logoY, 15);
-                g.fillStyle(0xC62828);
-                g.fillCircle(bx, logoY, 13);
-                g.fillStyle(0x1B2631);
-                g.fillCircle(bx, logoY, 8);
-                // ORACLE text
-                this.add.text(bx, logoY + 28, 'ORACLE', {
-                    fontFamily: 'Poppins, sans-serif', fontSize: '11px',
-                    color: '#E53935', fontStyle: 'bold', letterSpacing: 3,
+                // ORACLE lettering on the crown
+                this.add.text(bx, top + 21, 'ORACLE', {
+                    fontFamily: 'Poppins, sans-serif', fontSize: '13px',
+                    color: '#ffffff', fontStyle: 'bold', letterSpacing: 3,
                 }).setOrigin(0.5).setDepth(3);
 
             } else {

@@ -34,7 +34,7 @@ export default function MiniMap() {
                 {ZONE_NODES.map((node, i) => (
                     <div key={i} className="minimap-node">
                         {LEVEL_STARTS.includes(i) && (
-                            <span className="minimap-level-tag">{node.bonus ? '★ Bonus' : `L${node.level}`}</span>
+                            <span className="minimap-level-tag">{node.bonus ? 'BONUS' : `L${node.level}`}</span>
                         )}
                         <div
                             className={`minimap-dot ${
