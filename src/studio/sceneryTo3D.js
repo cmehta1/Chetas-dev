@@ -459,10 +459,12 @@ export function getRenderer() {
 }
 
 /** A lighting rig: warm sun from the upper left with soft shadows, sky fill, environment. */
-export function makeLights(scene, { night = false, env = null } = {}) {
-    const hemi = new THREE.HemisphereLight(night ? 0x8aa0ff : 0xdfefff, night ? 0x1a1830 : 0x8a7a66, night ? 0.55 : 0.9);
+export function makeLights(scene, { night = false, dusk = false, env = null } = {}) {
+    const hemi = dusk
+        ? new THREE.HemisphereLight(0xb7c2ea, 0x6b4f3a, 0.95)
+        : new THREE.HemisphereLight(night ? 0x8aa0ff : 0xdfefff, night ? 0x1a1830 : 0x8a7a66, night ? 0.55 : 0.9);
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight(night ? 0xbcd0ff : 0xfff0dc, night ? 1.1 : 2.6);
+    const sun = new THREE.DirectionalLight(dusk ? 0xffc08a : night ? 0xbcd0ff : 0xfff0dc, dusk ? 2.5 : night ? 1.1 : 2.6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.bias = -0.0004;
@@ -589,3 +591,5 @@ export function buildClouds(shapes, { night = false } = {}) {
     group.add(mesh);
     return group;
 }
+
+export { PLASTER, BRICK, ROOF, canvasTexture };

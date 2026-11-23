@@ -136,7 +136,7 @@ function drawSky(scene, zone) {
         // A soft band of light haze just above the horizon.
         const haze = ctx.createLinearGradient(0, H * horizon * 0.55, 0, H * horizon);
         haze.addColorStop(0, 'rgba(255,255,255,0)');
-        haze.addColorStop(1, zone.theme === 'flight' || zone.theme === 'oracle-tech' ? 'rgba(120,160,255,0.10)' : 'rgba(255,255,255,0.22)');
+        haze.addColorStop(1, zone.theme === 'flight' ? 'rgba(120,160,255,0.10)' : 'rgba(255,255,255,0.22)');
         ctx.fillStyle = haze;
         ctx.fillRect(0, 0, W, H);
         if (blendIn) {

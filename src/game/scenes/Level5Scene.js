@@ -10,7 +10,7 @@ import { AUTO_JUMP_TRIGGERS } from '../config/levelConfig';
 import { createCharacter, animateWalk } from '../utils/CharacterRenderer';
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
 import { startCameraFollow, updateCameraLead } from '../utils/CameraLead';
-import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
+import { finishLevelSetup, emitHud, frameScale, damp, onGround } from '../utils/levelSetup';
 
 /**
  * Bonus level: Hobbies & Interests (Zone 8)
@@ -602,11 +602,11 @@ export default class Level5Scene extends Phaser.Scene {
 
         const wantJump = Phaser.Input.Keyboard.JustDown(this.cursors.up) || this.mobileJumpRequested;
         this.mobileJumpRequested = false;
-        if (wantJump && this.player.body.blocked.down)
+        if (wantJump && onGround(this))
             this.player.body.setVelocityY(PLAYER_JUMP_VELOCITY);
 
         // Auto-jump
-        if (this.isMoving && this.player.body.blocked.down) {
+        if (this.isMoving && onGround(this)) {
             this.autoJumpTriggers.forEach(t => {
                 if (Math.abs(this.player.x - t.x) < 25 && !this.triggeredJumps.has(t.x)) {
                     this.player.body.setVelocityY(t.velocity);
@@ -628,7 +628,7 @@ export default class Level5Scene extends Phaser.Scene {
 
         if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
-        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time, this.player.body.velocity.y);
+        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, onGround(this), time, this.player.body.velocity.y);
         updateCameraLead(this, k);
 
         // Hobby station bob animation

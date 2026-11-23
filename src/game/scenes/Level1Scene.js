@@ -10,7 +10,7 @@ import { AUTO_JUMP_TRIGGERS } from '../config/levelConfig';
 import { createCharacter, animateWalk } from '../utils/CharacterRenderer';
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
 import { startCameraFollow, updateCameraLead, keepInView } from '../utils/CameraLead';
-import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
+import { finishLevelSetup, emitHud, frameScale, damp, onGround } from '../utils/levelSetup';
 
 /**
  * Level 1: Childhood + School Years (Zones 0-1)
@@ -143,6 +143,8 @@ export default class Level1Scene extends Phaser.Scene {
             const bx = b.x;
             const groundY = getTerrainY(bx);
             const g = this.add.graphics().setDepth(2);
+            g.art = 'institution';
+            g.institution = { id: 'school', x: bx, gy: groundY };
             const w = 300, h = 220;
 
             // Main building body - light yellow
@@ -478,11 +480,11 @@ export default class Level1Scene extends Phaser.Scene {
         // Manual jump
         const wantJump = Phaser.Input.Keyboard.JustDown(this.cursors.up) || this.mobileJumpRequested;
         this.mobileJumpRequested = false;
-        if (wantJump && this.player.body.blocked.down)
+        if (wantJump && onGround(this))
             this.player.body.setVelocityY(PLAYER_JUMP_VELOCITY);
 
         // Auto-jump at terrain transitions
-        if (this.isMoving && this.player.body.blocked.down) {
+        if (this.isMoving && onGround(this)) {
             this.autoJumpTriggers.forEach(t => {
                 if (Math.abs(this.player.x - t.x) < 25 && !this.triggeredJumps.has(t.x)) {
                     this.player.body.setVelocityY(t.velocity);
@@ -506,7 +508,7 @@ export default class Level1Scene extends Phaser.Scene {
 
         if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
-        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time, this.player.body.velocity.y);
+        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, onGround(this), time, this.player.body.velocity.y);
         updateCameraLead(this, k);
 
         // Star animation

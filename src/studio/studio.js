@@ -5,6 +5,7 @@ import { applyRenderedArt, artGraphics } from '../game/utils/renderedArt';
 import { bakeStaticGraphics } from '../game/utils/bakeGraphics';
 import { renderCharacterSheet } from './characterSheets';
 import { buildTree } from './trees3D';
+import { buildInstitution } from './institutions';
 import { renderAirliner } from './airliner';
 import { parseShapes, buildRelief, buildMountains, buildClouds, skyEnvironment, makeLights, renderRegion, getRenderer, OBLIQUE } from './sceneryTo3D';
 
@@ -67,7 +68,8 @@ async function renderGraphics(game, sceneKey, index) {
     // coordinates around their zone and then offset (g.x), so use the drawing's own coordinates.
     const xs = shapes.map(s => (s.box[0] + s.box[2]) / 2 + (parallax ? 0 : g.x)).sort((a, b) => a - b);
     const zone = g.zoneId !== undefined ? ZONES[g.zoneId] : zoneAt(xs[Math.floor(xs.length / 2)]);
-    const night = zone.theme === 'flight' || zone.theme === 'oracle-tech';
+    const night = zone.theme === 'flight';
+    const dusk = false;   // (kept for a dusk rig; every zone except the flight is daytime now)
 
     if (meta.art === 'mountains') {
         content = new THREE.Group();
@@ -76,6 +78,7 @@ async function renderGraphics(game, sceneKey, index) {
             const far = meta.depth <= -17;
             const tone = new THREE.Color(zone.theme === 'hobby-park' ? 0x5f7f4f : far ? 0x64708a : 0x667a5c).lerp(new THREE.Color(s.color), 0.3);
             if (night) tone.multiplyScalar(0.42);
+            if (dusk) tone.lerp(new THREE.Color(0x7d6a86), 0.35);
             const m = buildMountains(s, { color: tone.getHex(), depth: far ? 220 : 140, seed: index + k, rough: far ? 1.2 : 0.8 });
             content.add(m);
         });
@@ -83,6 +86,12 @@ async function renderGraphics(game, sceneKey, index) {
         deepest = 220;
         res = 1.1;
         blur = 0.6;
+    } else if (g.institution) {
+        // Institutions: dedicated 3D models of the real buildings (src/studio/institutions.js).
+        const model = buildInstitution({ ...g.institution, lighting: dusk ? 'dusk' : night ? 'night' : 'day' });
+        content = model.group;
+        extraBoxes = [model.box];
+        deepest = model.depth;
     } else if (g.treeSpecs) {
         // Trees: grown in 3D from their specs rather than converted shape by shape.
         content = new THREE.Group();
@@ -107,7 +116,7 @@ async function renderGraphics(game, sceneKey, index) {
         res = 1.2;
         blur = parallax ? 1.1 : 0.7;      // clouds are soft-edged
     } else {
-        const relief = buildRelief(shapes, { flatAlpha: parallax, depthScale: parallax ? 0.7 : 1, night });
+        const relief = buildRelief(shapes, { flatAlpha: parallax, depthScale: parallax ? 0.7 : 1, night: night || dusk });
         content = relief.group;
         deepest = relief.deepest;
         if (parallax) {
@@ -119,7 +128,7 @@ async function renderGraphics(game, sceneKey, index) {
     }
     three.add(content);
     // Outdoor light: a sky environment for reflections, plus sun and sky fill.
-    const lights = makeLights(three, { night, env: skyEnvironment(getRenderer(), night) });
+    const lights = makeLights(three, { night, dusk, env: skyEnvironment(getRenderer(), night) });
 
     // Bounds of the 2D content, grown up and to the right by the visible depth.
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;

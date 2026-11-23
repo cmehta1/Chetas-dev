@@ -60,45 +60,9 @@ export const LEVELS = [
     },
 ];
 
-// Auto-jump triggers — player auto-jumps at terrain transitions
-export const AUTO_JUMP_TRIGGERS = [
-    // Level 1: Childhood + School
-    { x: 450, velocity: -380, level: 1 },
-    { x: 800, velocity: -350, level: 1 },
-    { x: 1650, velocity: -420, level: 1 },
-    { x: 2550, velocity: -350, level: 1 },
-
-    // Level 2: College
-    { x: 3450, velocity: -380, level: 2 },
-    { x: 3950, velocity: -360, level: 2 },
-    { x: 4450, velocity: -350, level: 2 },
-    { x: 4800, velocity: -350, level: 2 },
-
-    // Level 3: Masters
-    { x: 6650, velocity: -400, level: 3 },
-    { x: 7100, velocity: -380, level: 3 },
-    { x: 7650, velocity: -350, level: 3 },
-    { x: 8050, velocity: -350, level: 3 },
-
-    // Level 4: Career
-    { x: 8650, velocity: -420, level: 4 },
-    { x: 9250, velocity: -350, level: 4 },
-    { x: 10050, velocity: -380, level: 4 },
-    { x: 10550, velocity: -360, level: 4 },
-    { x: 11050, velocity: -350, level: 4 },
-    { x: 11550, velocity: -340, level: 4 },
-    { x: 12050, velocity: -350, level: 4 },
-    { x: 12650, velocity: -400, level: 4 },
-    { x: 13200, velocity: -380, level: 4 },
-    { x: 13700, velocity: -350, level: 4 },
-
-    // Bonus level: Hobbies
-    { x: 14500, velocity: -380, level: 5 },
-    { x: 14900, velocity: -350, level: 5 },
-    { x: 15100, velocity: -370, level: 5 },
-    { x: 15700, velocity: -380, level: 5 },
-    { x: 16100, velocity: -350, level: 5 },
-];
+// Auto-jump triggers (spring pads that launched the player at terrain changes). None: the
+// character only jumps when the player presses jump; slopes are walked up and down.
+export const AUTO_JUMP_TRIGGERS = [];
 
 /** Get level config for a given level id */
 export function getLevelConfig(levelId) {

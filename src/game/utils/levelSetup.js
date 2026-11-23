@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import EventBus from '../EventBus';
-import { GAME_WIDTH, ZONES, getCameraMargin } from '../config/constants';
+import { GAME_WIDTH, ZONES, getCameraMargin, getTerrainY } from '../config/constants';
 import { bakeStaticGraphics } from './bakeGraphics';
 import { applyRenderedArt, manifestEntries, releaseLevelArt } from './renderedArt';
 
@@ -120,4 +120,15 @@ export function emitHud(scene, zone, zoneData, year, progress) {
         });
     }
     scene.lastHud = { year, zone: zone.id, pct };
+}
+
+/**
+ * Is the player standing on the ground? Arcade's blocked.down flickers off on slopes (the ground
+ * body moves under the player every frame), which made the character flash into jump poses and
+ * refused jumps; treat being within a few units of the terrain surface as standing too.
+ */
+export function onGround(scene) {
+    const body = scene.player.body;
+    if (body.blocked.down || body.touching.down) return true;
+    return body.velocity.y > -60 && getTerrainY(scene.player.x) - body.bottom < 8;
 }

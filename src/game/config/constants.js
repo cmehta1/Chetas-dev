@@ -276,8 +276,8 @@ export const ZONES = [
         startX: 12200,
         endX: 14000,
         playerStage: 6,
-        skyTop: 0x0D47A1,
-        skyBottom: 0x1565C0,
+        skyTop: 0x1f6fd1,          // clear Bay-Area-blue day, like the HQ photos
+        skyBottom: 0xa8d4ff,
         groundColor: 0x455A64,
         groundAccent: 0x37474F,
         theme: 'oracle-tech',

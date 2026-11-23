@@ -10,7 +10,7 @@ import { AUTO_JUMP_TRIGGERS } from '../config/levelConfig';
 import { createCharacter, animateWalk } from '../utils/CharacterRenderer';
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
 import { startCameraFollow, updateCameraLead, keepInView } from '../utils/CameraLead';
-import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
+import { finishLevelSetup, emitHud, frameScale, damp, onGround } from '../utils/levelSetup';
 
 /**
  * Level 4: Career (Zones 5-7: Midway, Cerner, Oracle)
@@ -156,6 +156,8 @@ export default class Level4Scene extends Phaser.Scene {
             const bx = b.x;
             const groundY = getTerrainY(bx);
             const g = this.add.graphics().setDepth(2);
+            g.art = 'institution';
+            g.institution = { id: ({ 5: 'midway', 6: 'cerner', 7: 'oracle' })[zone.id], x: bx, gy: groundY };
             const w = b.width;
             let h;
 
@@ -465,11 +467,7 @@ export default class Level4Scene extends Phaser.Scene {
                 g.fillStyle(0x9AA3AE);
                 for (let st = 0; st < 3; st++) g.fillRect(bx - oeW / 2 - 6 - st * 6, groundY - 3 - st * 3, oeW + 12 + st * 12, 3);
 
-                // ORACLE lettering on the crown
-                this.add.text(bx, top + 21, 'ORACLE', {
-                    fontFamily: 'Poppins, sans-serif', fontSize: '13px',
-                    color: '#ffffff', fontStyle: 'bold', letterSpacing: 3,
-                }).setOrigin(0.5).setDepth(3);
+                // (The ORACLE lettering is part of the 3D model.)
 
             } else {
                 // ===== FALLBACK GENERIC =====
@@ -497,20 +495,23 @@ export default class Level4Scene extends Phaser.Scene {
                 g.fillCircle(bx + 8, groundY - 25, 3);
             }
 
+            // Cerner's two buildings leave the middle low: its sign goes over the glass atrium.
+            const signTop = zone.id === 6 ? groundY - 140 : groundY - h - 35;
+            const signW = zone.id === 6 ? 150 : w - 20;
             const signBg = this.add.graphics().setDepth(3);
             signBg.fillStyle(0x1A237E, 0.9);
-            signBg.fillRoundedRect(bx - w / 2 + 10, groundY - h - 35, w - 20, 24, 6);
-            this.add.text(bx, groundY - h - 23, b.name, {
+            signBg.fillRoundedRect(bx - signW / 2, signTop, signW, 24, 6);
+            this.add.text(bx, signTop + 12, b.name, {
                 fontFamily: 'Poppins, sans-serif', fontSize: '13px', color: '#ffffff', fontStyle: 'bold',
             }).setOrigin(0.5).setDepth(4);
 
             const promptText = isMobilePortrait() ? '[ Tap to Enter ]' : '[ SPACE to Enter ]';
-            const prompt = this.add.text(bx, groundY - h - 55, promptText, {
+            const prompt = this.add.text(bx, signTop - 20, promptText, {
                 fontFamily: 'Poppins, sans-serif', fontSize: '15px',
                 color: '#FFD700', stroke: '#000000', strokeThickness: 4, fontStyle: 'bold',
             }).setOrigin(0.5).setDepth(10).setAlpha(0);
 
-            this.tweens.add({ targets: prompt, y: groundY - h - 62, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+            this.tweens.add({ targets: prompt, y: signTop - 27, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
             this.buildings.push({ zone, x: bx, prompt, entered: false });
         });
     }
@@ -834,11 +835,11 @@ export default class Level4Scene extends Phaser.Scene {
 
         const wantJump = Phaser.Input.Keyboard.JustDown(this.cursors.up) || this.mobileJumpRequested;
         this.mobileJumpRequested = false;
-        if (wantJump && this.player.body.blocked.down)
+        if (wantJump && onGround(this))
             this.player.body.setVelocityY(PLAYER_JUMP_VELOCITY);
 
         // Auto-jump
-        if (this.isMoving && this.player.body.blocked.down) {
+        if (this.isMoving && onGround(this)) {
             this.autoJumpTriggers.forEach(t => {
                 if (Math.abs(this.player.x - t.x) < 25 && !this.triggeredJumps.has(t.x)) {
                     this.player.body.setVelocityY(t.velocity);
@@ -860,7 +861,7 @@ export default class Level4Scene extends Phaser.Scene {
 
         if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
-        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time, this.player.body.velocity.y);
+        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, onGround(this), time, this.player.body.velocity.y);
         updateCameraLead(this, k);
 
         this.starObjects.forEach(s => {

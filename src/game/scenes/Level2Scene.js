@@ -9,7 +9,7 @@ import { JOURNEY, SKILLS_DATA } from '../config/journeyData';
 import { createCharacter, createParachuteCharacter, animateWalk } from '../utils/CharacterRenderer';
 import { renderZoneBackground } from '../utils/BackgroundRenderer';
 import { startCameraFollow, updateCameraLead, keepInView, visibleWidth } from '../utils/CameraLead';
-import { finishLevelSetup, emitHud, frameScale, damp } from '../utils/levelSetup';
+import { finishLevelSetup, emitHud, frameScale, damp, onGround } from '../utils/levelSetup';
 import { addCanvasTexture } from '../utils/bakeGraphics';
 
 /**
@@ -141,6 +141,8 @@ export default class Level2Scene extends Phaser.Scene {
             const bx = b.x;
             const groundY = getTerrainY(bx);
             const g = this.add.graphics().setDepth(2);
+            g.art = 'institution';
+            g.institution = { id: 'gtu', x: bx, gy: groundY };
             const w = 400, h = 270;
 
             // ── Left wing ──
@@ -616,7 +618,7 @@ export default class Level2Scene extends Phaser.Scene {
         // Jump
         const wantJump = Phaser.Input.Keyboard.JustDown(this.cursors.up) || this.mobileJumpRequested;
         this.mobileJumpRequested = false;
-        if (wantJump && this.player.body.blocked.down)
+        if (wantJump && onGround(this))
             this.player.body.setVelocityY(-500);
 
         // Sync visual
@@ -632,7 +634,7 @@ export default class Level2Scene extends Phaser.Scene {
 
         if (this.isMoving) this.walkTimer += 0.2 * k;
         else this.walkTimer = 0;
-        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, this.player.body.blocked.down, time, this.player.body.velocity.y);
+        animateWalk(this.playerVisual, this.walkTimer, this.isMoving, onGround(this), time, this.player.body.velocity.y);
         updateCameraLead(this, k);
 
         // Star animation
