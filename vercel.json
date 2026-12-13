@@ -1,3 +1,7 @@
 {
+  "redirects": [
+    { "source": "/curiouser", "destination": "https://curiouser.chetas.dev/", "permanent": true },
+    { "source": "/curiouser/:path*", "destination": "https://curiouser.chetas.dev/:path*", "permanent": true }
+  ],
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
