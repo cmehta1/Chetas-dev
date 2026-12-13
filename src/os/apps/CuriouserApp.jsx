@@ -30,7 +30,7 @@ export default function CuriouserApp() {
             </div>
 
             <div className="cos-cur-go">
-                <a className="cos-btn cos-cur-btn" href={CURIOUSER_URL} target="_blank" rel="noopener noreferrer">
+                <a className="cos-btn cos-cur-btn" href={`${CURIOUSER_URL}/?from=chetas-tab`} target="_blank" rel="noopener noreferrer">
                     Open Curiouser <Icon name="external" size={15} strokeWidth={2.2} />
                 </a>
                 <span className="cos-cur-note">Opens in a new tab</span>
