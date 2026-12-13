@@ -2,6 +2,7 @@ import AboutApp from './apps/AboutApp';
 import TerminalApp from './apps/TerminalApp';
 import ContactApp from './apps/ContactApp';
 import RouteApp from './apps/RouteApp';
+import CuriouserApp from './apps/CuriouserApp';
 import CardDeck from './components/CardDeck';
 import { CARDS, yearsOfExperience } from './data';
 
@@ -39,6 +40,7 @@ export default function AppContent({ id, api }) {
         case 'terminal': return <TerminalApp api={api} />;
         case 'contact': return <ContactApp api={api} />;
         case 'route': return <RouteApp />;
+        case 'curiouser': return <CuriouserApp />;
         default: {
             const d = DECKS[id];
             if (!d) return null;

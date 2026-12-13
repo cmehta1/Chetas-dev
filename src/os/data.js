@@ -23,6 +23,9 @@ export const SOCIALS = [
     { id: 'x', label: 'X', handle: '@chetas2', url: 'https://x.com/chetas2' },
 ];
 
+/* Curiouser, the ideas notebook. Switch to https://curiouser.chetas.dev once that address is live. */
+export const CURIOUSER_URL = 'https://curious-er.vercel.app';
+
 const CAREER_START = new Date(2016, 8, 1);
 export function yearsOfExperience(now = new Date()) {
     return Math.floor((now - CAREER_START) / (365.25 * 24 * 3600 * 1000));
