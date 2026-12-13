@@ -915,6 +915,33 @@ svg.cos-logo-mark { display: inline-block; vertical-align: -3px; margin-right: 4
 .cos-contact-play strong { display: inline-flex; align-items: center; gap: 6px; color: var(--cos-gold); white-space: nowrap; }
 .cos-contact-play:hover { background: rgba(255, 201, 74, 0.06) !important; }
 
+/* ─── Curiouser ───────────────────────────────────────────────── */
+.cos-cur-word { font-size: 34px !important; letter-spacing: -0.5px !important; }
+.cos-cur-word em { font-style: italic; color: #F08A55; }
+.cos-cur-gloss {
+    margin-top: 6px;
+    font-family: var(--cos-mono);
+    font-size: 12px;
+    letter-spacing: 1px;
+    color: var(--cos-muted);
+}
+.cos-cur-gloss span { color: #F08A55; padding: 0 2px; }
+.cos-cur-hl { color: #F08A55; font-weight: 600; }
+.cos-cur-go { margin-top: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cos-cur-btn {
+    padding: 12px 20px;
+    font-size: 15px;
+    color: #fff !important;
+    background: linear-gradient(135deg, #E8703A, #B8401A) !important;
+    border-color: transparent !important;
+    text-decoration: none;
+}
+.cos-cur-btn:hover { background: linear-gradient(135deg, #E8703A, #B8401A) !important; filter: brightness(1.08); }
+.cos-cur-note { font-size: 12px; color: var(--cos-faint); }
+.cos-mobile .cos-cur-go { align-items: stretch; }
+.cos-mobile .cos-cur-btn { justify-content: center; }
+.cos-mobile .cos-cur-note { text-align: center; }
+
 /* ─── Card deck ───────────────────────────────────────────────── */
 .cos-deck-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 22px; }
 .cos-deck-tools { display: flex; align-items: center; gap: 8px; flex: none; }
